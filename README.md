@@ -39,9 +39,16 @@ cmake --build --preset debug
 ./build/debug/JewelMatch.exe
 ```
 
+### VS Code
+
+用 VS Code 打开仓库根目录，安装推荐的 **C/C++** 和 **CMake Tools** 扩展。
+按 `Ctrl+Shift+P`，运行 **CMake: Select Configure Preset**，选 `local-debug`，再执行 **CMake: Configure** 和 **CMake: Build**。通过 **CMake: Run Without Debugging** 启动程序。Qt 头文件路径由 CMake Tools 提供给 IntelliSense。
+
+`local-debug` 来自本机的 `CMakeUserPresets.json`。其他电脑可在匹配的 Qt 开发终端中启动 VS Code，按各自的安装位置修改 `.vscode/settings.json` 中的 CMake 路径，选择 `debug` 并在工作区设置中用 `cmake.configureEnvironment` 设置 `Qt6_ROOT` 为 Qt 套件根目录。构建整个 CMake 项目，避免使用“运行当前 C++ 文件”单独编译 `main.cpp`。
+
 ## 代码结构
 
-后续按下面的结构实现，头文件统一用 `.h`：
+目前程序已接入 `Game` 窗口，可显示空棋盘、选格和重开。交换、宝石生成及消除规则待分工实现。
 
 ```text
 src/
@@ -64,3 +71,14 @@ src/
 这些步骤放在 `Game` 的几个成员函数中即可，例如 `findMatches()`、`removeMatches()`、`dropAndFill()`。横纵三连直接扫描即可；若扩展为同色连通块消除，再使用 BFS。
 
 撤销栈保存一次有效交换前的完整状态，包括棋盘和分数等；撤销时恢复整个回合，而不是只恢复最后一轮消除。消除和动画过程中暂不接受新操作。
+
+## 分工
+
+| 方向 | 负责内容 |
+| --- | --- |
+| 棋盘与规则 | 实现 `findMatches`、`removeMatches`、`dropAndFill` 和初始棋盘生成。遍历 `rows_`、`cols_`，用 `0` 表示空格，匹配坐标去重后放入 `Queue<Cell, MaxQueueCapacity>`。 |
+| 回合与撤销 | 实现 `trySwap`，接通交换验证、计分、级联和撤销栈。无效交换还原，有效交换只压栈一次，满栈行为与组员对齐。结算结束后恢复输入。 |
+| 界面 | 负责棋盘与分数的显示、选中反馈和宝石素材，主要修改窗口构造和 `refreshBoard`，先联调无动画的完整回合。 |
+| 测试与集成 | 验证无效交换、十字去重、边界、连续级联和整步撤销，保留可复现的棋盘和操作记录。三人组可由界面负责人兼任。 |
+
+几项工作共用 `Game`，按表中的函数分开修改。合并前先约定宝石编号、计分和撤销规则，初始棋盘生成由规则组实现，再接到 `newGame`。

@@ -1,0 +1,4 @@
+{
+  "name": "Qt",
+  "extensions": "[{\"identifier\":{\"id\":\"ms-vscode.cpptools\"},\"displayName\":\"C/C++\"},{\"identifier\":{\"id\":\"ms-vscode.cmake-tools\"},\"displayName\":\"CMake Tools\"}]"
+}
