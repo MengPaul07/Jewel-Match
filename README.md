@@ -1,6 +1,12 @@
 # Jewel Match
 
-数据结构综合实训：用 Qt 实现宝石消消乐。目前已配置构建环境和启动窗口，游戏逻辑待实现。
+数据结构综合实训：用 Qt 实现宝石消消乐。项目使用原生二维数组保存棋盘，用手写循环队列管理待消除坐标，用顺序栈保存撤销快照。
+
+## 开发进度
+
+主分支已完成窗口、棋盘规则与回合调度的文件拆分。当前可启动窗口、选择格子和重新开始。棋盘生成与消除逻辑接入前，启动时显示空棋盘。
+
+各模块的开发和验收进度见 [任务列表](https://github.com/MengPaul07/Jewel-Match/issues)。
 
 ## 环境与运行
 
@@ -46,8 +52,9 @@ cmake --build --preset debug
 
 `local-debug` 来自本机的 `CMakeUserPresets.json`。其他电脑可在匹配的 Qt 开发终端中启动 VS Code，按各自的安装位置修改 `.vscode/settings.json` 中的 CMake 路径，选择 `debug` 并在工作区设置中用 `cmake.configureEnvironment` 设置 `Qt6_ROOT` 为 Qt 套件根目录。构建整个 CMake 项目，避免使用“运行当前 C++ 文件”单独编译 `main.cpp`。
 
-## 分工
-棋盘算法待接入，目前显示空盘。参见 [规范](CONTRIBUTING.md)、[接口](docs/design.md)、[需求](docs/requirements.md)、[测试](docs/testing.md)。
+## 模块分工
+
+参见 [规范](CONTRIBUTING.md)、[接口](docs/design.md)、[需求](docs/requirements.md)、[测试](docs/testing.md)。
 
 |成员|分支|职责|
 |---|---|---|
@@ -55,3 +62,10 @@ cmake --build --preset debug
 |刘腾俊 MengPaul07|feature/board|board.cpp 棋盘规则|
 |严子宁 MrNucleus|feature/ui|gameview.cpp 界面|
 |崔津硕 Amynos634|test/gameplay|tests/ 固定盘与测试|
+
+## 开发流程
+
+1. 首次开发前，切换到 `main` 并执行 `git pull --ff-only`。按上表创建自己的分支，已有分支直接切换即可。
+2. 修改共享接口 `src/game.h` 前先和相关成员确认参数及返回值。新增源文件时同步更新 `CMakeLists.txt`。
+3. 构建后运行 `./build/debug/JewelMatch.exe --smoke-test` 检查窗口能否正常启动和退出。涉及游戏规则的修改还需按[测试计划](docs/testing.md)记录初盘、操作和结果。
+4. 推送个人分支，向 `main` 提交 Pull Request，附上关联任务和验证结果，审查通过后合并。
