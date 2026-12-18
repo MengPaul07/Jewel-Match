@@ -51,6 +51,7 @@ struct TurnTest {
 
         // 固定死盘洗牌后，检查宝石数量及合法步，再还原供下一个场景使用。
         CHECK(!g.hasValidMove());
+        restored(g, original);
         int balance[6]{};
         for (int r = 0; r < 8; ++r)
             for (int c = 0; c < 8; ++c)
@@ -69,10 +70,21 @@ struct TurnTest {
             g.board_[3][i] = g.board_[i][3] = 2;
         CHECK(g.findMatches(marked));
         CHECK(g.removeMatches(marked) == 5);
+        const auto cleared = g.snapshot();
         g.dropAndFill();
+        // 由下向上跳过空格，核对每列原有宝石的相对顺序和落点。
+        for (int c = 0; c < 8; ++c) {
+            int dest = 7;
+            for (int r = 7; r >= 0; --r) {
+                if (cleared.board[r][c] != 0) {
+                    CHECK(g.board_[dest][c] == cleared.board[r][c]);
+                    --dest;
+                }
+            }
+        }
         for (int r = 0; r < 8; ++r)
             for (int c = 0; c < 8; ++c)
-                CHECK(g.board_[r][c] != 0);
+                CHECK(g.board_[r][c] >= 1 && g.board_[r][c] <= 5);
 
         // 交换底部第二列。底行前三个 1 消除后，上方的 3 落下与右侧两个 3 连成第二轮。
         const char *rows[] = {"12345123", "23451234", "34512345", "45123451",
