@@ -187,8 +187,17 @@ int Game::removeMatches(const bool (&marked)[MaxSize][MaxSize])
     return removed;
 }
 
+#ifdef JEWEL_GAMEPLAY_TEST
+// 仅 GameplayTest 观察下落前的空位和分数，并提供可复现的补充序列。
+void gameplayBeforeDrop(const Game &g);
+int gameplayRefill(int types);
+#endif
+
 void Game::dropAndFill()
 {
+#ifdef JEWEL_GAMEPLAY_TEST
+    gameplayBeforeDrop(*this);
+#endif
     for (int col = 0; col < cols_; ++col) {
         // row 从下往上读，dest 指向下一个写入位置。遇到空格只移动 row，
         // 所以宝石只会原地保留或向下移动，不会覆盖尚未读取的宝石。
@@ -200,6 +209,10 @@ void Game::dropAndFill()
         // 例如一列从上到下为 [2, 0, 4, 0]，压实后底部是 [2, 4]。
         // 顶部 0～dest 行直接覆盖。补充时允许出现新三连，交给下一轮级联处理。
         while (dest >= 0)
+#ifdef JEWEL_GAMEPLAY_TEST
+            board_[dest--][col] = gameplayRefill(GemTypes);
+#else
             board_[dest--][col] = QRandomGenerator::global()->bounded(1, GemTypes + 1);
+#endif
     }
 }
