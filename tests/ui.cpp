@@ -1,5 +1,6 @@
 #include "game.h"
 #include <QApplication>
+#include <QComboBox>
 #include <QEventLoop>
 #include <QKeyEvent>
 #include <QLabel>
@@ -127,13 +128,51 @@ struct TurnTest {
         checkPosition(g, after, 1);
         CHECK(g.undoButton_->isEnabled());
         capture("settled");
+        // 回放可重复，切换速度只影响时间轴，不产生新的操作。
+        auto *play = g.findChild<QPushButton *>("replay");
+        auto *speed = g.findChild<QComboBox *>("speed");
+        CHECK(play && speed && play->isEnabled());
+        const int duration = animation->duration();
+        for (int index : {0, 1, 2}) {
+            speed->setCurrentIndex(index);
+            play->click();
+            CHECK(!play->isEnabled() && !speed->isEnabled() && !restart->isEnabled());
+            CHECK(animation->duration() == int(duration / speed->currentData().toDouble()));
+            CHECK(g.scoreLabel_->text() == "200");
+            animation->setCurrentTime(animation->duration() * 7 / (2 * animation->endValue().toInt()));
+            CHECK(g.state_ == Game::State::Resolving);
+            CHECK(g.scoreLabel_->text() == "230");
+            CHECK(g.findChild<QLabel *>("status")->text().contains("× 10 × 2"));
+            if (index == 0) capture("combo");
+            g.undoButton_->click();
+            checkPosition(g, after, 1);
+            animation->setCurrentTime(animation->duration());
+            CHECK(g.state_ == Game::State::Ready && play->isEnabled());
+            CHECK(g.scoreLabel_->text().toLongLong() == after.score);
+            checkPosition(g, after, 1);
+        }
         g.undoButton_->click();
         checkPosition(g, before, 0);
+        CHECK(!play->isEnabled());
         CHECK(!g.undoButton_->isEnabled() && g.scoreLabel_->text() == "200");
         hint->click();
         restart->click();
         CHECK(g.score_ == 0 && g.undoStack_.empty() && hinted() == 0);
         capture("restart");
+
+        // 9 种走法，第一种消 3 格，仅交换下标 12 与 17 能同时消两排。
+        Game strategy(5, 5);
+        const char *fixture = "4143414313113223312414411";
+        for (int i = 0; i < 25; ++i)
+            strategy.board_[i/5][i%5] = fixture[i] - '0';
+        strategy.refreshBoard();
+        const auto initial = strategy.snapshot();
+        strategy.findChild<QPushButton *>("hint")->click();
+        CHECK(strategy.buttons_[2][2]->property("hinted").toBool());
+        CHECK(strategy.buttons_[3][2]->property("hinted").toBool());
+        const auto message = strategy.findChild<QLabel *>("status")->text();
+        CHECK(message.startsWith("9 ") && message.endsWith("+60"));
+        checkPosition(strategy, initial, 0);
 
         Game small(3, 3);
         small.setAttribute(Qt::WA_DontShowOnScreen);
