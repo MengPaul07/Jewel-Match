@@ -43,6 +43,7 @@ private:
     void onCellClicked(Cell cell);// 处理格子点击事件
     void trySwap(Cell first, Cell second); // 尝试交换两个格子
     void undo();// 撤销上一步操作
+    void playFrames(bool replay);
     void refreshBoard();// 刷新棋盘显示
 
     void generateBoard();

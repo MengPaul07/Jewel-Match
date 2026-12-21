@@ -1,5 +1,6 @@
 #include "game.h"
 
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -86,6 +87,9 @@ QIcon actionIcon(const QString &name)
         bulb.closeSubpath();
         p.drawPath(bulb);
         p.drawLine(10, 21, 14, 21);
+    }
+    else if (name == "replay") {
+        p.drawPolygon(QPolygonF { { 6, 4 }, { 20, 12 }, { 6, 20 } });
     }
     else if (name == "undo") {
         p.drawPolyline(QPolygonF { { 9, 4 }, { 3, 10 }, { 9, 16 } });
@@ -188,6 +192,11 @@ public:
     QPixmap art[6];
     Gems current;
     QVector<Frame> frames;
+    // 只保留最近一次成功交换的动画，试换失败不覆盖它。
+    QVector<Frame> saved;
+    int savedFirst = 0, savedSecond = 0;
+    bool replaying = false;
+    QVector<int> preview;
     int first = 0, second = 0;
     int step = 0;
     qreal progress = 0;
@@ -231,6 +240,11 @@ public:
         if (step == 0) {
             for (int i = 0; i < current.size(); ++i)
                 draw(current[i], center(i));
+            // 淡青底色标记预测会消除的格子，金色虚线保留给交换点。
+            p.setPen(QPen(QColor("#69f2db"), 2));
+            p.setBrush(QColor(78, 241, 218, 48));
+            for (int i : preview)
+                p.drawRoundedRect(QRectF(tiles[i]->geometry()).adjusted(4,4,-4,-4), 7, 7);
             return;
         }
         const auto &from = frames[step - 1].gems;
@@ -271,6 +285,46 @@ public:
                 draw(from[i], pos);
             }
         }
+        // 按本轮空位的中心绘制得分。动画取分数差，绝不再次计分。
+        if (phase == Phase::Clear) {
+            QPointF anchor;
+            int count = 0;
+            for (int i = 0; i < to.size(); ++i) {
+                if (!to[i]) {
+                    anchor += center(i);
+                    ++count;
+                }
+            }
+            if (!count) return;
+            anchor /= count;
+            const int round = step / 2;
+            const QColor tone = round == 1 ? "#77f6df" : round == 2 ? "#ffdf74" : "#ffc1ff";
+            const auto delta = frames[step].score - frames[step - 1].score;
+            const QString text = round == 1 ? QString("+%1").arg(delta)
+                : QString("COMBO ×%1   +%2").arg(round).arg(delta);
+            QFont font("Segoe UI");
+            font.setBold(true);
+            font.setPixelSize(qBound(12, side / 2, 23));
+            while (font.pixelSize() > 9 && QFontMetrics(font).horizontalAdvance(text) + 20 > bounds.width())
+                font.setPixelSize(font.pixelSize() - 1);
+            p.setFont(font);
+            const qreal w = p.fontMetrics().horizontalAdvance(text) + 20;
+            const qreal h = p.fontMetrics().height() + 8;
+            anchor.setX(qBound(bounds.left()+w/2, anchor.x(), bounds.right()-w/2));
+            anchor.setY(qBound(bounds.top()+h/2, anchor.y() + side*(.28-.65*t), bounds.bottom()-h/2));
+            p.setOpacity(qMin(1., (1.-t)*5));
+            p.setBrush(tone);
+            for (int i = 0; i < 12; ++i) {
+                const double angle = i * 3.14159265 / 6;
+                p.drawEllipse(anchor + QPointF(std::cos(angle)*(w/2+side*t),
+                    std::sin(angle)*(h/2+side*t)), 2.5, 2.5);
+            }
+            const QRectF pill(anchor.x()-w/2, anchor.y()-h/2, w, h);
+            p.setPen(QPen(tone, 1.5));
+            p.setBrush(QColor("#101c38"));
+            p.drawRoundedRect(pill, h/2, h/2);
+            p.drawText(pill, Qt::AlignCenter, text);
+        }
     }
 };
 
@@ -281,6 +335,8 @@ public:
     QLabel *status;
     QPushButton *hint;
     QPushButton *restart;
+    QPushButton *replay;
+    QComboBox *speed;
     QVariantAnimation *timeline;
 
     GameView(QWidget *parent, int rows, int cols, QLabel *score, QPushButton *undo)
@@ -289,6 +345,8 @@ public:
         , status(new QLabel(parent))
         , hint(new QPushButton("提示", parent))
         , restart(new QPushButton("重新开始", parent))
+        , replay(new QPushButton("回放", parent))
+        , speed(new QComboBox(parent))
         , timeline(new QVariantAnimation(parent))
     {
         setContentsMargins(20, 16, 20, 20);
@@ -303,6 +361,9 @@ public:
             QLabel#caption { color: #6be5dc; font: bold 11px "Segoe UI"; letter-spacing: 3px; }
             QLabel#score { color: #ffdc79; font: bold 28px "Segoe UI"; }
             QLabel#scoreTitle { color: #b2c2dd; font-size: 12px; }
+            QComboBox { color: #79eddd; background: #203354; border: 1px solid #415574;
+                padding: 4px 6px; border-radius: 7px; font: bold 13px "Segoe UI"; }
+            QComboBox QAbstractItemView { background: #203354; color: white; selection-background-color: #415574; }
             QLabel#status { color: #d1def5; font-size: 14px; }
             QPushButton[command="true"] { background: #263855; color: #e3edff;
                 border: 1px solid #415574; border-radius: 11px; min-height: 42px;
@@ -348,12 +409,25 @@ public:
         status->setObjectName("status");
         status->setAlignment(Qt::AlignCenter);
         status->setMinimumHeight(24);
-        addWidget(status);
+        status->setWordWrap(true);
+        auto *info = new QHBoxLayout;
+        speed->setObjectName("speed");
+        speed->setToolTip("回放速度");
+        speed->setAccessibleName("回放速度");
+        for (double rate : {0.5, 1.0, 2.0})
+            speed->addItem(QString("%1×").arg(rate), rate);
+        speed->setCurrentIndex(1);
+        info->addWidget(status, 1);
+        info->addWidget(speed);
+        addLayout(info);
         auto *commands = new QHBoxLayout;
         hint->setObjectName("hint");
         undo->setObjectName("undo");
         restart->setObjectName("restart");
-        for (auto *btn : { hint, undo, restart }) {
+        hint->setToolTip("金框标出交换位置，青色标出首轮消除范围");
+        replay->setObjectName("replay");
+        replay->setToolTip("回放最近一次有效交换，不改变得分");
+        for (auto *btn : { hint, undo, replay, restart }) {
             btn->setProperty("command", true);
             btn->setCursor(Qt::PointingHandCursor);
             btn->setIcon(actionIcon(btn->objectName()));
@@ -372,7 +446,6 @@ public:
             board->tiles[i]->setProperty("hinted", true);
             board->tiles[i]->update();
         }
-        status->setText("交换两个金色虚线框内的宝石");
     }
 };
 
@@ -415,29 +488,52 @@ Game::Game(int rows, int cols, QWidget *parent)
             return;
         selected_ = { -1, -1 };
         refreshBoard();
-        // hasValidMove 只返回布尔值。复用正式扫描器，试换后立即恢复，不触发回合。
-        auto check = [this, ui](Cell a, Cell b) {
-            int &x = board_[a.row][a.col], &y = board_[b.row][b.col];
-            if (!x || !y || x == y)
-                return false;
-            bool marked[MaxSize][MaxSize] { };
-            qSwap(x, y);
-            const bool valid = findMatches(marked) && (marked[a.row][a.col] || marked[b.row][b.col]);
-            qSwap(x, y);
-            if (valid)
-                ui->showHint(a.row * cols_ + a.col, b.row * cols_ + b.col);
-            return valid;
+        // 每对邻格只试一次。先恢复盘面，再按首轮去重数量比较，同分保留先发现者。
+        int moves = 0, first = -1, second = -1;
+        auto check = [&](int r, int c, int y, int x) {
+            int &a = board_[r][c], &b = board_[y][x];
+            if (!a || !b || a == b) return;
+            bool marked[MaxSize][MaxSize]{};
+            qSwap(a, b);
+            const bool found = findMatches(marked);
+            qSwap(a, b);
+            if (!found || (!marked[r][c] && !marked[y][x])) return;
+            ++moves;
+            QVector<int> hits;
+            for (int i = 0; i < rows_; ++i)
+                for (int j = 0; j < cols_; ++j)
+                    if (marked[i][j]) hits.append(i * cols_ + j);
+            if (hits.size() > ui->board->preview.size()) {
+                ui->board->preview = hits;
+                first = r * cols_ + c;
+                second = y * cols_ + x;
+            }
         };
         for (int r = 0; r < rows_; ++r)
             for (int c = 0; c < cols_; ++c) {
-                if (c + 1 < cols_ && check({ r, c }, { r, c + 1 }))
-                    return;
-                if (r + 1 < rows_ && check({ r, c }, { r + 1, c }))
-                    return;
+                if (c + 1 < cols_) check(r,c,r,c+1);
+                if (r + 1 < rows_) check(r,c,r+1,c);
             }
-        ui->status->setText("当前没有可用提示");
+        if (!moves) {
+            ui->status->setText("当前没有可用提示");
+            return;
+        }
+        ui->showHint(first, second);
+        ui->status->setText(tr("%1 种走法 · 金框交换 · 首轮 +%2")
+            .arg(moves).arg(ui->board->preview.size() * PointsPerGem));
+        ui->board->update();
     });
-
+    // 只读取帧，不进入交换、补充或快照逻辑。
+    connect(ui->replay, &QPushButton::clicked, this, [this, ui, board] {
+        if (state_ != State::Ready || board->saved.isEmpty()) return;
+        selected_ = {-1, -1};
+        refreshBoard();
+        board->frames = board->saved;
+        board->first = board->savedFirst;
+        board->second = board->savedSecond;
+        scoreLabel_->setText(QString::number(board->frames.first().score));
+        playFrames(true);
+    });
     // 时间轴只播放记录，绝不再次调用 trySwap 或生成随机宝石。
     connect(ui->timeline, &QVariantAnimation::valueChanged, this, [this, ui, board](const QVariant &v) {
         if (ui->timeline->state() != QAbstractAnimation::Running)
@@ -451,11 +547,17 @@ Game::Game(int rows, int cols, QWidget *parent)
             const int round = step / 2;
             state_ = step == 1 ? State::Swapping : State::Resolving;
             switch (frame.phase) {
-            case Phase::Clear:
-                ui->status->setText(tr("第 %1 轮消除   +%2 分")
-                        .arg(round)
-                        .arg(frame.score - board->frames[step - 1].score));
+            case Phase::Clear: {
+                // 直接读取上一帧累计值，即使播放跳帧也能显示正确的起始分。
+                const auto previous = board->frames[step - 1].score;
+                const auto delta = frame.score - previous;
+                scoreLabel_->setText(QString::number(previous));
+                ui->status->setText(board->replaying
+                    ? tr("回放 · %1 颗 × %2 × %3 = %4 分")
+                        .arg(delta / PointsPerGem / round).arg(PointsPerGem).arg(round).arg(delta)
+                    : tr("第 %1 轮消除   +%2 分").arg(round).arg(delta));
                 break;
+            }
             case Phase::Fall:
                 scoreLabel_->setText(QString::number(frame.score));
                 break;
@@ -478,6 +580,8 @@ Game::Game(int rows, int cols, QWidget *parent)
         const bool shuffled = board->frames.last().phase == Phase::Shuffle;
         const int rounds = (board->frames.size() - 2) / 2;
         board->step = 0;
+        const bool replay = board->replaying;
+        board->replaying = false;
         board->frames.clear();
         state_ = State::Ready;
         refreshBoard();
@@ -487,6 +591,7 @@ Game::Game(int rows, int cols, QWidget *parent)
             message = tr("%1 连消   +%2 分").arg(rounds).arg(gain);
         if (shuffled)
             message += tr("，已自动洗牌");
+        if (replay) message.prepend(tr("回放结束 · "));
         ui->status->setText(gain ? message : tr("未能消除，已换回原位"));
     });
     newGame();
@@ -532,15 +637,30 @@ void Game::onCellClicked(Cell cell)
         const auto finalGems = copyGems(board_, rows_, cols_);
         if (board->frames.last().gems != finalGems)
             board->frames.append({ finalGems, score_, Phase::Shuffle });
+        board->saved = board->frames;
+        board->savedFirst = board->first;
+        board->savedSecond = board->second;
     }
+    playFrames(false);
+}
+
+// 正常动画与回放共用同一条时间轴。倍速只用于回放。
+void Game::playFrames(bool replay)
+{
+    auto *ui = static_cast<GameView *>(layout());
+    auto *board = ui->board;
+    board->replaying = replay;
     state_ = State::Swapping;
+    ui->replay->setEnabled(false);
+    ui->speed->setEnabled(false);
     board->setEnabled(false);
     ui->hint->setEnabled(false);
     ui->restart->setEnabled(false);
     undoButton_->setEnabled(false);
-    ui->status->setText(tr("正在交换"));
+    ui->status->setText(replay ? tr("正在回放") : tr("正在交换"));
     const int stages = board->frames.size() - 1;
-    ui->timeline->setDuration(qMin(170 * stages, 5000));
+    const double rate = replay ? ui->speed->currentData().toDouble() : 1.;
+    ui->timeline->setDuration(int(qMin(300 * stages, 5000) / rate));
     ui->timeline->setStartValue(0.);
     ui->timeline->setEndValue(double(stages));
     ui->timeline->start();
@@ -560,6 +680,12 @@ void Game::refreshBoard()
     if (ui->timeline->state() == QAbstractAnimation::Running)
         return;
     const bool ready = state_ == State::Ready;
+    board->preview.clear();
+    // 有效交换一定增加得分，撤销和重开会使旧回放失效。
+    if (undoStack_.empty() || (!board->saved.isEmpty() && board->saved.last().score != score_))
+        board->saved.clear();
+    ui->replay->setEnabled(ready && !board->saved.isEmpty());
+    ui->speed->setEnabled(ready);
     board->current = copyGems(board_, rows_, cols_);
     board->setEnabled(ready);
     ui->hint->setEnabled(ready);
