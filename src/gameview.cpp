@@ -25,7 +25,7 @@ constexpr int SwapMs = 240;
 constexpr int ReboundMs = 205;
 constexpr int StageMs = 170;
 
-const char *const GemNames[] = { "空格", "蓝菱形", "红六边形", "绿方形", "金星形", "紫三角形" };
+const char *const GemNames[] = { "空格", "蓝菱形", "红六边形", "绿方形", "金星形", "紫三角形", "彩虹球" };
 
 QIcon actionIcon(const QString &name)
 {
@@ -131,11 +131,117 @@ public:
 };
 
 using Gems = QVector<int>;
-enum class Phase { Start, Swap, Rebound, Clear, Fall, Shuffle };
+enum class Phase { Start, Swap, Power, Convert, Rebound, Clear, Fall, Shuffle };
+const char *const ToolNames[] = { "星锤", "爆破弹", "十字炮", "彩虹球" };
+const char *const ToolHelp[] = { "点选单颗宝石清除", "点选中心，清除 3×3 格",
+    "点选交点，清除整行整列", "点普通宝石，变成彩虹球" };
+const QColor ToolColors[] = { "#6ce7ff", "#ffae68", "#ca96ff", "#ffdf75" };
+
+class ToolButton final : public QPushButton {
+public:
+    const Game::Tool tool;
+    explicit ToolButton(Game::Tool type, QWidget *parent) : QPushButton(parent), tool(type)
+    {
+        const char *const names[] = { "hammer", "bomb", "cross", "rainbow" };
+        setObjectName(names[type]);
+        setCheckable(true);
+        setCursor(Qt::PointingHandCursor);
+        setFixedHeight(54);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        setToolTip(QString::fromUtf8(ToolHelp[type]) + (type == Game::Rainbow
+            ? tr("。再和相邻宝石交换，消除全盘同色宝石。") : tr("。再次点击或按 Esc 取消。")));
+    }
+
+    void setStock(int amount, bool ready, bool armed)
+    {
+        setText(tr("× %1").arg(amount));
+        setAccessibleName(QString::fromUtf8(ToolNames[tool]) + " " + text());
+        setAccessibleDescription(toolTip());
+        setChecked(armed);
+        setEnabled(ready && amount > 0);
+    }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const bool compact = width() < 112;
+        const QColor tint = ToolColors[tool];
+        const bool lit = isChecked() || (isEnabled() && (underMouse() || hasFocus()));
+        const auto box = QRectF(rect()).adjusted(1, 1, -1, -1);
+        p.setPen(QPen(lit ? tint : QColor("#344e78"), isChecked() ? 2 : 1));
+        p.setBrush(QColor("#101e38"));
+        p.drawRoundedRect(box, 9, 9);
+        if (lit) {
+            QColor glow = tint;
+            glow.setAlpha(isChecked() ? 56 : 24);
+            p.setBrush(glow);
+            p.drawRoundedRect(box, 9, 9);
+        }
+        if (!isEnabled())
+            p.setOpacity(.45);
+        p.save();
+        p.translate(compact ? 16 : 26, 27 + int(isDown()));
+        if (compact)
+            p.scale(.68, .68);
+        p.setPen(QPen(tint.lighter(135), 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        QLinearGradient metal(-9, -12, 8, 14);
+        metal.setColorAt(0, tint.lighter(150));
+        metal.setColorAt(.42, tint);
+        metal.setColorAt(1, tint.darker(210));
+        p.setBrush(metal);
+        if (tool == Game::Hammer) {
+            p.rotate(39);
+            p.drawRoundedRect(QRectF(-2.8, -5, 5.6, 22), 2, 2);
+            p.drawRoundedRect(QRectF(-13, -13, 26, 12), 3, 3);
+            p.setPen(QPen(QColor("#137fa7"), 2));
+            p.drawLine(-8, -12, -8, -2);
+            p.drawLine(8, -12, 8, -2);
+        }
+        else if (tool == Game::Bomb) {
+            p.drawPolyline(QPolygonF { {3,-6},{6,-13},{12,-14} });
+            p.drawEllipse(QPointF(-2, 3), 12, 12);
+            p.setBrush(QColor("#ffed93"));
+            p.drawEllipse(QPointF(12, -14), 2.3, 2.3);
+            p.setPen(QPen(QColor("#8e3c32"), 2.6));
+            p.drawLine(-6, -1, 2, 7);
+            p.drawLine(-6, 7, 2, -1);
+        }
+        else if (tool == Game::Cross) {
+            for (int i = 0; i < 4; ++i) {
+                p.drawPolygon(QPolygonF { {-3,-5},{-3,-10},{-6,-10},{0,-16},{6,-10},{3,-10},{3,-5} });
+                p.rotate(90);
+            }
+            p.drawEllipse(QPointF(), 3, 3);
+        }
+        else {
+            QConicalGradient rainbow(0, 0, 20);
+            for (int i = 0; i <= 6; ++i)
+                rainbow.setColorAt(i / 6., QColor::fromHsv((i * 60) % 360, 187, 250));
+            p.setBrush(rainbow);
+            p.drawEllipse(QPointF(), 14, 14);
+            p.setBrush(Qt::white);
+            p.drawPolygon(QPolygonF { {0,-10},{3,-3},{9,0},{3,3},{0,10},{-3,3},{-9,0},{-3,-3} });
+        }
+        p.restore();
+        QFont label("Microsoft YaHei UI");
+        label.setPixelSize(compact ? 12 : 14);
+        label.setBold(true);
+        p.setFont(label);
+        p.setPen(QColor("#eff7ff"));
+        const int left = compact ? 29 : 51;
+        p.drawText(QRect(left, 6, width()-left, 22), Qt::AlignVCenter, QString::fromUtf8(ToolNames[tool]));
+        label.setPixelSize(compact ? 11 : 12);
+        p.setFont(label);
+        p.setPen(tint);
+        p.drawText(QRect(left, 26, width()-left, 21), Qt::AlignVCenter, text());
+    }
+};
 struct Frame {
     Gems gems;
     qint64 score;
     Phase phase;
+    Game::Pins pins{};
 };
 
 class Board final : public QWidget {
@@ -146,7 +252,7 @@ public:
         , cols(cols)
         , status(status)
     {
-        for (int id = 1; id <= 5; ++id)
+        for (int id = 1; id <= Game::Orb; ++id)
             art[id] = SpaceArt::gem(id);
         setMinimumSize(22 * cols + 24, 22 * rows + 24);
         follow.setTimerType(Qt::PreciseTimer);
@@ -162,18 +268,24 @@ public:
     const int rows, cols;
     QLabel *const status;
     QVector<Tile *> tiles;
-    QPixmap art[5 + 1];
+    QPixmap art[Game::Orb + 1];
     QPixmap grid;
     Gems current;
     QVector<Frame> frames, saved;
     QVector<int> hits;
     int savedFirst = -1, savedSecond = -1;
     bool replaying = false;
+    Game::Tool savedTool = Game::NoTool;
     int first = 0, second = 0;
     int step = 0;
     qreal progress = 0;
     bool recording = false;
     std::function<void(int, int, qreal)> drop;
+    Game::Tool targeting = Game::NoTool;
+    std::function<QVector<int>(int)> targets;
+    QVector<int> highlighted;
+    int earned = 0;
+    Game::Tool fired = Game::NoTool;
 
     struct Drag {
         int source = -1, target = -1;
@@ -253,6 +365,18 @@ public:
     bool eventFilter(QObject *object, QEvent *event) override
     {
         const auto type = event->type();
+        if (targeting != Game::NoTool && isEnabled()) {
+            if (type == QEvent::Enter || type == QEvent::FocusIn || type == QEvent::HoverEnter) {
+                highlighted = targets(tiles.indexOf(static_cast<Tile *>(object)));
+                update();
+            }
+            else if (type == QEvent::Leave || type == QEvent::FocusOut) {
+                highlighted.clear();
+                update();
+            }
+            // 道具瞄准仅接受单格点击，拖到别格松手不消耗库存。
+            return false;
+        }
         if (type == QEvent::WindowDeactivate || type == QEvent::UngrabMouse || type == QEvent::Hide
             || (type == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape)) {
             cancelDrag();
@@ -367,7 +491,7 @@ public:
         p.setClipRect(bounds);
         auto center = [&](int i) { return QRectF(tiles[i]->geometry()).center(); };
         auto draw = [&](int gem, QPointF pos, qreal scale = 1.) {
-            if (gem <= 0 || gem > 5 || scale <= 0)
+            if (gem <= 0 || gem > Game::Orb || scale <= 0)
                 return;
             const qreal half = side * .485 * scale;
             p.drawPixmap(
@@ -402,12 +526,46 @@ public:
             p.setBrush(QColor(78, 241, 218, 48));
             for (int i : hits)
                 p.drawRoundedRect(QRectF(tiles[i]->geometry()).adjusted(4,4,-4,-4), 7, 7);
+            if (targeting != Game::NoTool) {
+                QColor tint = ToolColors[targeting];
+                p.setPen(QPen(tint, 1.8));
+                tint.setAlpha(48);
+                p.setBrush(tint);
+                for (int i : highlighted)
+                    p.drawRoundedRect(QRectF(tiles[i]->geometry()).adjusted(2,2,-2,-2), 5, 5);
+            }
             return;
         }
         const auto &from = frames[step - 1].gems;
         const auto &to = frames[step].gems;
         const auto phase = frames[step].phase;
         const qreal t = progress;
+        if (phase == Phase::Convert) {
+            for (int i = 0; i < from.size(); ++i) {
+                if (i != first) {
+                    draw(from[i], center(i));
+                    continue;
+                }
+                SpaceArt::burst(p, center(i), side, Game::Orb, t);
+                draw(from[i], center(i), 1 - 2 * t);
+                draw(to[i], center(i), 1 - std::pow(1 - t, 3));
+            }
+            return;
+        }
+        if (phase == Phase::Power) {
+            const auto &cleared = frames[step + 1].gems;
+            const qreal flash = 4 * t * (1 - t);
+            for (int i = 0; i < from.size(); ++i) {
+                draw(from[i], center(i), cleared[i] ? 1. : 1. + flash * .14);
+                if (!cleared[i]) {
+                    p.setPen(QPen(ToolColors[fired], 1 + flash * 2));
+                    p.setBrush(Qt::NoBrush);
+                    const qreal radius = side * (.16 + .31 * t);
+                    p.drawEllipse(center(i), radius, radius);
+                }
+            }
+            return;
+        }
         if (phase == Phase::Swap || phase == Phase::Rebound) {
             const qreal turn = phase == Phase::Swap ? .4 * preview.progress : 0.;
             if (t < turn)
@@ -418,22 +576,46 @@ public:
             return;
         }
         if (phase == Phase::Fall) {
+            const auto &pins = frames[step].pins;
             // 从列底逆推来源。越过顶端的负行号代表从盘外落入的新宝石。
             for (int col = 0; col < cols; ++col) {
                 int src = rows - 1;
                 for (int row = rows - 1; row >= 0; --row) {
                     const int i = row * cols + col;
-                    while (src >= 0 && !from[src * cols + col])
+                    if (pins[i])
+                        continue;
+                    while (src >= 0 && (!from[src * cols + col] || pins[src * cols + col]))
                         --src;
                     draw(to[i], center(i) + QPointF(0, (src - row) * side * (1 - t * t)));
                     --src;
                 }
             }
+            for (int i = 0; i < to.size(); ++i)
+                if (pins[i])
+                    draw(to[i], center(i));
             return;
+        }
+        if (phase == Phase::Clear && step == 2 && fired == Game::NoTool
+            && (from[first] == Game::Orb || from[second] == Game::Orb)) {
+            const int orb = from[first] == Game::Orb ? first : second;
+            p.save();
+            p.setOpacity(.8 * (1 - t));
+            for (int i = 0; i < from.size(); ++i) {
+                if (to[i] || i == orb)
+                    continue;
+                p.setPen(QPen(QColor::fromHsv(i * 47 % 360, 130, 255), side * .045));
+                p.drawLine(center(orb), center(orb) + (center(i) - center(orb)) * qMin(1., 2.5 * t));
+            }
+            p.restore();
         }
         for (int i = 0; i < from.size(); ++i) {
             const auto pos = center(i);
-            if (phase == Phase::Clear && !to[i]) {
+            if (phase == Phase::Clear && to[i] == Game::Orb && from[i] != Game::Orb) {
+                SpaceArt::burst(p, pos, side, Game::Orb, t);
+                draw(from[i], pos, 1 - 2 * t);
+                draw(Game::Orb, pos, t * (2 - t));
+            }
+            else if (phase == Phase::Clear && !to[i]) {
                 SpaceArt::burst(p, pos, side, from[i], t);
                 draw(from[i], pos, 1 - t * t);
             }
@@ -497,6 +679,7 @@ public:
     QComboBox *speed;
     QPushButton *hint;
     QPushButton *restart;
+    ToolButton *tools[Game::NoTool];
     QVariantAnimation *timeline;
 
     GameView(QWidget *parent, int rows, int cols, QLabel *score, QPushButton *undo)
@@ -554,6 +737,14 @@ public:
         head->addLayout(points);
         content->addLayout(head);
         content->addWidget(board, 1);
+        auto *belt = new QHBoxLayout;
+        belt->setContentsMargins(3, 0, 3, 0);
+        belt->setSpacing(6);
+        for (int i = 0; i < Game::NoTool; ++i) {
+            tools[i] = new ToolButton(Game::Tool(i), sky);
+            belt->addWidget(tools[i], 1);
+        }
+        content->addLayout(belt);
         content->addWidget(assistant);
         replay = assistant->findChild<QPushButton *>("replay");
         speed = assistant->findChild<QComboBox *>("speed");
@@ -574,14 +765,14 @@ public:
             commands->addWidget(btn, 1);
         }
         content->addLayout(commands);
-        const int side = qBound(24, (parent->screen()->availableGeometry().height() - 295) / rows, 66);
+        const int side = qBound(24, (parent->screen()->availableGeometry().height() - 355) / rows, 66);
         undo->ensurePolished();
         const int commandWidth = undo->fontMetrics().horizontalAdvance(tr("撤销 (32)")) + 32;
         parent->setMinimumWidth(qMax(384, 3 * commandWidth + 58));
-        parent->resize(cols * side + 56, rows * side + 243);
+        parent->resize(cols * side + 56, rows * side + 303);
     }
 
-    void showHint(int moves, int a, int b)
+    void showHint(int moves, int a, int b, bool five = false)
     {
         for (int i : { a, b }) {
             board->tiles[i]->setProperty("hinted", true);
@@ -589,6 +780,8 @@ public:
         }
         const QString direction = b == a + 1 ? tr("向右") : tr("向下");
         QString text = tr("%1 步可选 · %2行%3列%4").arg(moves).arg(a / board->cols + 1).arg(a % board->cols + 1).arg(direction);
+        if (five) text += tr("五连");
+        else if (board->current[a] == Game::Orb || board->current[b] == Game::Orb) text += tr("清色");
         text += tr(" +%1").arg(board->hits.size() * 10);
         assistant->announce(text, Announcer::Hint);
     }
@@ -619,11 +812,34 @@ Game::Game(int rows, int cols, QWidget *parent)
     undoButton_ = new SpaceArt::Command(this);
     auto *ui = new GameView(this, rows_, cols_, scoreLabel_, undoButton_);
     auto *board = ui->board;
-    auto *cancelDragKey = new QShortcut(QKeySequence(Qt::Key_Escape), this);
-    connect(cancelDragKey, &QShortcut::activated, this, [this, board] {
+    board->targets = [this](int index) {
+        Marks mask{};
+        QVector<int> result;
+        if (markTool(armed_, { index / cols_, index % cols_ }, mask))
+            for (int r = 0; r < rows_; ++r)
+                for (int c = 0; c < cols_; ++c)
+                    if (mask[r][c])
+                        result.append(r * cols_ + c);
+        return result;
+    };
+    for (auto *button : ui->tools) {
+        connect(button, &QPushButton::clicked, this, [this, button] {
+            if (state_ != State::Ready || inventory_[button->tool] <= 0)
+                return;
+            selected_ = { -1, -1 };
+            armed_ = armed_ == button->tool ? NoTool : button->tool;
+            refreshBoard();
+        });
+    }
+    auto *cancelTool = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    connect(cancelTool, &QShortcut::activated, this, [this, board] {
         if (state_ != State::Ready)
             return;
         board->cancelDrag();
+        if (armed_ != NoTool) {
+            armed_ = NoTool;
+            refreshBoard();
+        }
     });
     board->drop = [this, ui](int a, int b, qreal fraction) {
         if (state_ != State::Ready)
@@ -654,24 +870,39 @@ Game::Game(int rows, int cols, QWidget *parent)
     connect(ui->hint, &QPushButton::clicked, this, [this, ui] {
         if (state_ != State::Ready)
             return;
+        armed_ = NoTool;
         selected_ = { -1, -1 };
         refreshBoard();
         // 每对邻格只试一次。先恢复盘面，再按首轮去重数量比较，同分保留先发现者。
         int moves = 0, first = -1, second = -1;
+        bool bestFive = false;
         auto check = [&](int r, int c, int y, int x) {
             int &a = board_[r][c], &b = board_[y][x];
             if (!a || !b || a == b) return;
             bool marked[MaxSize][MaxSize]{};
             qSwap(a, b);
-            const bool found = findMatches(marked);
+            bool five = false;
+            if (a == Orb || b == Orb) {
+                const int color = a == Orb ? b : a;
+                for (int i = 0; i < rows_; ++i)
+                    for (int j = 0; j < cols_; ++j)
+                        marked[i][j] = board_[i][j] == color;
+                marked[r][c] = marked[y][x] = true;
+            } else {
+                if (!findMatches(marked) || (!marked[r][c] && !marked[y][x])) {
+                    qSwap(a, b);
+                    return;
+                }
+                five = countFives() > 0;
+            }
             qSwap(a, b);
-            if (!found || (!marked[r][c] && !marked[y][x])) return;
             ++moves;
             QVector<int> hits;
             for (int i = 0; i < rows_; ++i)
                 for (int j = 0; j < cols_; ++j)
                     if (marked[i][j]) hits.append(i * cols_ + j);
-            if (hits.size() > ui->board->hits.size()) {
+            if (hits.size() > ui->board->hits.size() || (hits.size() == ui->board->hits.size() && five && !bestFive)) {
+                bestFive = five;
                 ui->board->hits = hits;
                 first = r * cols_ + c;
                 second = y * cols_ + x;
@@ -686,17 +917,19 @@ Game::Game(int rows, int cols, QWidget *parent)
             ui->status->setText("当前没有可用提示");
             return;
         }
-        ui->showHint(moves, first, second);
+        ui->showHint(moves, first, second, bestFive);
         ui->board->update();
     });
     // 只读取帧，不进入交换、补充或快照逻辑。
     connect(ui->replay, &QPushButton::clicked, this, [this, ui, board] {
         if (state_ != State::Ready || board->saved.isEmpty()) return;
+        armed_ = NoTool;
         selected_ = {-1, -1};
         refreshBoard();
         board->frames = board->saved;
         board->first = board->savedFirst;
         board->second = board->savedSecond;
+        board->fired = board->savedTool;
         scoreLabel_->setText(QString::number(board->frames.first().score));
         playFrames(true);
     });
@@ -756,6 +989,17 @@ Game::Game(int rows, int cols, QWidget *parent)
             ui->assistant->announce(tr("回放结束 · 本回合 +%1 分").arg(gain), Announcer::Happy);
             return;
         }
+        if (board->fired == Rainbow) {
+            ui->assistant->announce(tr("彩虹球就位！交换可消除全盘同色宝石"), Announcer::Happy);
+            return;
+        }
+        if (board->earned > 0) {
+            QString text = tr("五连！生成 %1 颗彩虹球，+%2 分").arg(board->earned).arg(gain);
+            if (rounds > 1)
+                text = tr("%1 连消！生成彩虹球 ×%2，+%3 分").arg(rounds).arg(board->earned).arg(gain);
+            ui->assistant->announce(text, Announcer::Combo);
+            return;
+        }
         if (!gain) {
             ui->assistant->announce(tr("没能连成三颗，换个方向试试！"), Announcer::Retry);
             return;
@@ -774,17 +1018,27 @@ void Game::onCellClicked(Cell cell)
     if (state_ != State::Ready)
         return;
     const int distance = qAbs(selected_.row - cell.row) + qAbs(selected_.col - cell.col);
-    if (selected_.row < 0 || distance != 1) {
+    if (armed_ == NoTool && (selected_.row < 0 || distance != 1)) {
         selected_ = distance == 0 ? Cell { -1, -1 } : cell;
         refreshBoard();
         return;
     }
 
-    const Cell first = selected_;
+    const Tool fired = armed_;
+    if (fired == Rainbow && board_[cell.row][cell.col] == Orb) {
+        refreshBoard();
+        static_cast<GameView *>(layout())->assistant->announce(tr("这里已有彩虹球，请选普通宝石"), Announcer::Hint);
+        return;
+    }
+    const Cell first = fired == NoTool ? selected_ : cell;
+    armed_ = NoTool;
     selected_ = { -1, -1 };
     // 隐藏窗口无需动画，保持原有的同步调用约定。
     if (!isVisible()) {
-        trySwap(first, cell);
+        if (fired == NoTool)
+            trySwap(first, cell);
+        else
+            useTool(fired, cell);
         refreshBoard();
         return;
     }
@@ -793,15 +1047,31 @@ void Game::onCellClicked(Cell cell)
     refreshBoard();
     board->first = first.row * cols_ + first.col;
     board->second = cell.row * cols_ + cell.col;
+    board->fired = fired;
     auto swapped = board->current;
     swapped.swapItemsAt(board->first, board->second);
     board->frames = { { board->current, score_, Phase::Start },
-        { swapped, score_, Phase::Swap } };
+        { swapped, score_, fired == NoTool ? Phase::Swap : Phase::Power } };
     board->recording = true;
-    trySwap(first, cell);
+    if (fired == NoTool)
+        trySwap(first, cell);
+    else
+        useTool(fired, cell);
     board->recording = false;
-    if (score_ == board->frames.first().score) {
+    board->earned = int(board->frames.last().pins.count());
+
+    if (fired == Rainbow && board_[cell.row][cell.col] == Orb) {
+        board->frames[1] = { copyGems(board_, rows_, cols_), score_, Phase::Convert };
+    }
+    else if (score_ == board->frames.first().score) {
+        if (fired != NoTool) {
+            board->frames.clear();
+            refreshBoard();
+            ui->assistant->announce(tr("道具未生效，次数已保留"), Announcer::Retry);
+            return;
+        }
         // 无效交换或整个回合回滚，丢弃中间盘面。
+        board->earned = 0;
         board->frames.resize(2);
         board->frames.append({ board->current, score_, Phase::Rebound });
     }
@@ -814,6 +1084,7 @@ void Game::onCellClicked(Cell cell)
         board->saved = board->frames;
         board->savedFirst = board->first;
         board->savedSecond = board->second;
+        board->savedTool = fired;
     }
     playFrames(false);
 }
@@ -830,25 +1101,32 @@ void Game::playFrames(bool replay)
     ui->hint->setEnabled(false);
     ui->restart->setEnabled(false);
     undoButton_->setEnabled(false);
-    ui->assistant->announce(tr("正在交换"));
+    for (auto *button : ui->tools)
+        button->setEnabled(false);
+    const Tool fired = board->fired;
+    ui->assistant->announce(fired == NoTool ? tr("正在交换")
+                                            : tr("%1启动！").arg(QString::fromUtf8(ToolNames[fired])));
     const int stages = board->frames.size() - 1;
     const int tail = board->frames.last().phase == Phase::Rebound ? ReboundMs : StageMs * (stages - 1);
     const int duration = qMin(SwapMs + tail, 5000);
     if (replay) ui->assistant->announce(tr("正在回放"));
     const double rate = replay ? ui->speed->currentData().toDouble() : 1.;
     ui->timeline->setDuration(int(duration / rate));
-    ui->timeline->setKeyValues({ { 0., 0. }, { qreal(SwapMs) / duration, 1. }, { 1., double(stages) } });
+    if (stages == 1)
+        ui->timeline->setKeyValues({ { 0., 0. }, { 1., 1. } });
+    else
+        ui->timeline->setKeyValues({ { 0., 0. }, { qreal(SwapMs) / duration, 1. }, { 1., double(stages) } });
     ui->timeline->start();
 }
 
-void Game::refreshBoard()
+void Game::refreshBoard(const Pins &pins)
 {
     auto *ui = static_cast<GameView *>(layout());
     auto *board = ui->board;
     if (board->recording) {
         if (state_ == State::Resolving) {
             const auto phase = board->frames.last().phase == Phase::Clear ? Phase::Fall : Phase::Clear;
-            board->frames.append({ copyGems(board_, rows_, cols_), score_, phase });
+            board->frames.append({ copyGems(board_, rows_, cols_), score_, phase, pins });
         }
         return;
     }
@@ -857,6 +1135,10 @@ void Game::refreshBoard()
     const bool ready = state_ == State::Ready;
     board->cancelDrag();
     board->resetPreview();
+    board->targeting = armed_;
+    board->highlighted.clear();
+    for (auto *button : ui->tools)
+        button->setStock(inventory_[button->tool], ready, armed_ == button->tool);
     board->hits.clear();
     board->current = copyGems(board_, rows_, cols_);
     if (undoStack_.empty() || (!board->saved.isEmpty() && (board->saved.last().score != score_
@@ -870,15 +1152,20 @@ void Game::refreshBoard()
     scoreLabel_->setText(QString::number(score_));
     undoButton_->setText(tr("撤销 (%1)").arg(undoStack_.size()));
     undoButton_->setEnabled(ready && !undoStack_.empty());
-    ui->status->setText(selected_.row < 0 ? tr("拖动相邻宝石，横竖三连消除")
-                                          : tr("点相邻格交换，点原格取消"));
+    if (armed_ != NoTool)
+        ui->assistant->announce(QString::fromUtf8(ToolHelp[armed_]) + tr(" · Esc 取消"), Announcer::Hint);
+    else if (selected_.row >= 0 && board_[selected_.row][selected_.col] == Orb)
+        ui->status->setText(tr("交换相邻宝石，清除全盘同色宝石"));
+    else
+        ui->status->setText(selected_.row < 0 ? tr("横竖三连消除，五连生成彩虹球")
+                                              : tr("点相邻格交换，点原格取消"));
     for (int r = 0; r < rows_; ++r)
         for (int c = 0; c < cols_; ++c) {
             auto *tile = buttons_[r][c];
             tile->setProperty("hinted", false);
             tile->setChecked(r == selected_.row && c == selected_.col);
             const int gem = board_[r][c];
-            const auto name = gem >= 0 && gem <= 5 ? QString::fromUtf8(GemNames[gem]) : tr("未知宝石");
+            const auto name = gem >= 0 && gem <= Orb ? QString::fromUtf8(GemNames[gem]) : tr("未知宝石");
             tile->setAccessibleName(tr("第 %1 行第 %2 列，%3").arg(r + 1).arg(c + 1).arg(name));
         }
     board->update();

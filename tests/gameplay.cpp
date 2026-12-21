@@ -25,7 +25,7 @@ struct TurnTest {
         CHECK(g.hasValidMove());
         for (int r = 0; r < g.rows_; ++r)
             for (int c = 0; c < g.cols_; ++c)
-                CHECK(g.board_[r][c] >= 1 && g.board_[r][c] <= 5);
+                CHECK(g.board_[r][c] >= 1 && g.board_[r][c] <= Game::Orb);
     }
 
     // 快照只保存棋盘和分数，栈深需要单独核对。逐格比较可以发现位置互换但总数不变的错误。

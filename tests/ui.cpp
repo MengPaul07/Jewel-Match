@@ -41,6 +41,7 @@ struct TurnTest {
     static void checkPosition(const Game &g, const Game::Snapshot &expected, int depth)
     {
         CHECK(g.score_ == expected.score && g.undoStack_.size() == depth);
+        CHECK(g.inventory_ == expected.inventory);
         for (int r = 0; r < g.rows_; ++r)
             for (int c = 0; c < g.cols_; ++c)
                 CHECK(g.board_[r][c] == expected.board[r][c]);
@@ -274,7 +275,94 @@ struct TurnTest {
         CHECK(g.score_ == 0 && g.undoStack_.empty() && hinted() == 0);
         CHECK(status->text().contains("新棋盘"));
         capture("restart");
-        CHECK(!g.findChild<QPushButton *>("rainbow") && !g.findChild<QPushButton *>("hammer"));
+
+        // 固定盘首行 11211，从第二行换上蓝菱形即出现五连。
+        const char *five[] = { "11211234", "23151234", "34512345", "45123451",
+            "51234512", "34512345", "21345212", "12133434" };
+        for (int r = 0; r < 8; ++r)
+            for (int c = 0; c < 8; ++c)
+                g.board_[r][c] = five[r][c] - '0';
+        g.refreshBoard();
+        auto *orb = g.findChild<QPushButton *>("rainbow");
+        auto *bomb = g.findChild<QPushButton *>("bomb");
+        CHECK(orb && bomb && orb->isEnabled() && bomb->isEnabled());
+        const auto fresh = g.snapshot();
+        bomb->click();
+        CHECK(g.armed_ == Game::Bomb && bomb->isChecked());
+        drag(cells[2][2], {side, 0});
+        CHECK(g.armed_ == Game::Bomb);
+        checkPosition(g, fresh, 0);
+        bomb->click();
+        CHECK(g.armed_ == Game::NoTool);
+        hint->click();
+        CHECK(status->text().contains("五连") && hinted() == 2);
+        checkPosition(g, fresh, 0);
+        cells[0][2]->click();
+        cells[1][2]->click();
+        CHECK(!bomb->isEnabled() && !orb->isEnabled());
+        finish();
+        CHECK(g.inventory_ == fresh.inventory && orb->isEnabled() && status->text().contains("彩虹球"));
+        CHECK(g.board_[0][2] == Game::Orb && cells[0][2]->accessibleName().contains("彩虹球"));
+        capture("reward");
+        const auto earned = g.snapshot();
+        orb->click();
+        CHECK(g.armed_ == Game::Rainbow);
+        cells[0][2]->click();
+        CHECK(g.armed_ == Game::Rainbow && g.inventory_[Game::Rainbow] == 1);
+        checkPosition(g, earned, 1);
+        // 补位可能触发额外五连，选取两个相邻的普通宝石。
+        int y = 2, x = 2;
+        for (int i = 0; i < 56 && (earned.board[y][x] == Game::Orb || earned.board[y][x+1] == Game::Orb); ++i) {
+            y = i / 7;
+            x = i % 7;
+        }
+        auto *target = cells[y][x];
+        const auto beforeHover = board->grab().toImage();
+        const QPoint center = target->rect().center();
+        QEnterEvent enterTarget(center, target->mapTo(&g, center), target->mapToGlobal(center));
+        QApplication::sendEvent(target, &enterTarget);
+        CHECK(board->grab().toImage() != beforeHover);
+        capture("target");
+        target->click();
+        CHECK(!bomb->isEnabled() && !orb->isEnabled() && g.undoStack_.size() == 2);
+        animation->setCurrentTime(120);
+        capture("power");
+        finish();
+        CHECK(g.score_ == earned.score && g.board_[y][x] == Game::Orb && !orb->isEnabled());
+        for (int r = 0; r < 8; ++r)
+            for (int c = 0; c < 8; ++c)
+                if (r != y || c != x)
+                    CHECK(g.board_[r][c] == earned.board[r][c]);
+        const auto converted = g.snapshot();
+        capture("converted");
+        CHECK(play->isEnabled());
+        play->click();
+        animation->setCurrentTime(animation->duration());
+        checkPosition(g, converted, 2);
+        int colorCount = 0;
+        for (const auto &row : converted.board)
+            for (int value : row)
+                colorCount += value == converted.board[y][x+1];
+        drag(target, {side, 0});
+        CHECK(animation->state() == QAbstractAnimation::Running);
+        animation->setCurrentTime(turn + 75);
+        capture("spectrum");
+        finish();
+        CHECK(g.score_ >= earned.score + 10 * (colorCount + 1));
+        g.undoButton_->click();
+        checkPosition(g, converted, 2);
+        CHECK(!play->isEnabled());
+        g.undoButton_->click();
+        checkPosition(g, earned, 1);
+        g.undoButton_->click();
+        checkPosition(g, fresh, 0);
+        CHECK(orb->isEnabled());
+        bomb->click();
+        cells[0][0]->click();
+        finish();
+        CHECK(g.inventory_[Game::Bomb] == 1);
+        restart->click();
+        CHECK(g.inventory_ == Game::StarterKit && g.armed_ == Game::NoTool);
 
         // 9 种走法，第一种消 3 格，仅交换下标 12 与 17 能同时消两排。
         Game strategy(5, 5);

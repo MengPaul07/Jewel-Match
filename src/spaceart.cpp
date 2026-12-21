@@ -1,11 +1,12 @@
 #include "spaceart.h"
+#include "game.h"
 #include <QPainterPath>
 #include <QRandomGenerator>
 #include <cmath>
 
 namespace SpaceArt {
 namespace {
-const QColor hues[] = { Qt::transparent, "#167bff", "#ff204e", "#03db9c", "#ffab09", "#a94bff" };
+const QColor hues[] = { Qt::transparent, "#167bff", "#ff204e", "#03db9c", "#ffab09", "#a94bff", "#ffcb55" };
 
 QPolygonF panel(QRectF r, qreal cut)
 {
@@ -142,6 +143,28 @@ QPixmap gem(int id)
     p.setRenderHint(QPainter::Antialiasing);
     p.translate(96, 94);
     p.scale(1.52, 1.52);
+    if (id == Game::Orb) {
+        halo(p, {}, 63, QColor(255, 210, 100, 185));
+        QConicalGradient spectrum(0, 0, 15);
+        for (int n = 0; n <= 12; ++n)
+            spectrum.setColorAt(n / 12., QColor::fromHsv(n * 30 % 360, 210, 250));
+        p.setPen(QPen(QColor("#fff2b3"), 2.6));
+        p.setBrush(spectrum);
+        p.drawEllipse(QPointF(), 44, 44);
+        QRadialGradient glass(-12, -18, 65);
+        glass.setColorAt(0, QColor(255,255,255,192));
+        glass.setColorAt(.52, Qt::transparent);
+        glass.setColorAt(.9, QColor(29,12,98,135));
+        glass.setColorAt(1, QColor(255,255,255,115));
+        p.setPen(Qt::NoPen);
+        p.setBrush(glass);
+        p.drawEllipse(QPointF(), 42, 42);
+        p.setBrush(Qt::white);
+        p.drawPolygon(QPolygonF { {0,-30}, {8,-8}, {27,0}, {8,8}, {0,30}, {-8,8}, {-27,0}, {-8,-8} });
+        glint(p, {-23,-24}, 9);
+        glint(p, {23,22}, 6);
+        return pix;
+    }
     const auto &shape = outlines[id];
     const auto &color = hues[id];
     QColor glow = color;
@@ -221,7 +244,7 @@ void drawGrid(QPainter &p, const QRectF &bounds, int rows, int cols)
 
 void burst(QPainter &p, QPointF center, int side, int id, qreal t)
 {
-    if (id < 1 || id > 5)
+    if (id < 1 || id > Game::Orb)
         return;
     p.save();
     p.translate(center);

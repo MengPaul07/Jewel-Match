@@ -1,6 +1,8 @@
 /* 类和状态机定义 */
 #pragma once
 #include <QWidget>
+#include <array>
+#include <bitset>
 #include "stack.h"
 #include "queue.h"
 
@@ -14,6 +16,11 @@ public:
     static constexpr int MaxSize = 16;
     static constexpr int MaxStackCapacity = 32;
     static constexpr int MaxQueueCapacity = MaxSize * MaxSize;
+    enum Tool { Hammer, Bomb, Cross, Rainbow, NoTool };
+    using Inventory = std::array<int, NoTool>;
+    static constexpr Inventory StarterKit{3, 2, 1, 1};
+    static constexpr int Orb = 6;
+    using Pins = std::bitset<MaxQueueCapacity>;
 
     explicit Game(QWidget *parent = nullptr);
     Game(int rows, int cols, QWidget *parent = nullptr);
@@ -29,6 +36,7 @@ private:
     struct Snapshot {
         int board[MaxSize][MaxSize];
         qint64 score;
+        Inventory inventory;
     };
 
     // 游戏状态机
@@ -42,9 +50,15 @@ private:
     void newGame();// 开始新游戏
     void onCellClicked(Cell cell);// 处理格子点击事件
     void trySwap(Cell first, Cell second); // 尝试交换两个格子
-    void undo();// 撤销上一步操作
+    using Marks = bool[MaxSize][MaxSize];
+    int countFives(Pins *pins = nullptr, Cell first = {-1, -1}, Cell second = {-1, -1}) const;
+    bool markTool(Tool tool, Cell target, Marks &marked) const;
+    void useTool(Tool tool, Cell target);
+    void resolve(const Snapshot &before, Marks &marked, bool directHit,
+        Cell first = {-1, -1}, Cell second = {-1, -1});
     void playFrames(bool replay);
-    void refreshBoard();// 刷新棋盘显示
+    void undo();// 撤销上一步操作
+    void refreshBoard(const Pins &pins = {});// 刷新棋盘显示
 
     void generateBoard();
     bool hasValidMove();
@@ -53,11 +67,11 @@ private:
     // 扫描横纵三连，标记匹配格并返回是否找到匹配。
     bool findMatches(bool (&marked)[MaxSize][MaxSize]) const; // 扫描横纵三连，标记匹配格并返回是否找到匹配
     int removeMatches(const bool (&marked)[MaxSize][MaxSize]); // 移除匹配格并返回消除的宝石数量
-    void dropAndFill(); // 下落宝石并填充新宝石
+    void dropAndFill(const Pins &pins = {}); // 下落时保留本回合生成的彩虹球
 
     const int rows_;
     const int cols_;
-    int board_[MaxSize][MaxSize]{}; // 棋盘格子状态，0表示空格，1-5表示不同类型的宝石
+    int board_[MaxSize][MaxSize]{}; // 0 为空格，1～5 为普通宝石，6 为彩虹球
     QPushButton *buttons_[MaxSize][MaxSize]{}; // 棋盘格子按钮
     QLabel *scoreLabel_ = nullptr; // 分数标签
     QPushButton *undoButton_ = nullptr; // 撤销按钮
@@ -65,5 +79,7 @@ private:
     State state_ = State::Ready; // 当前游戏状态
     Cell selected_{-1, -1}; // 当前选中的格子
     qint64 score_ = 0; // 当前分数
+    Inventory inventory_ = StarterKit;
+    Tool armed_ = NoTool;
     Stack<Snapshot, MaxStackCapacity> undoStack_; // 撤销快照栈
 };

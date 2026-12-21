@@ -12,6 +12,8 @@ using Board = int[Game::MaxSize][Game::MaxSize];
 // 先检查下标再读取数组，前两列和前两行也可以直接调用。
 bool makesTriple(const Board &board, int row, int col, int gem)
 {
+    if (gem == Game::Orb)
+        return false;
     return (col >= 2 && board[row][col - 1] == gem && board[row][col - 2] == gem)
         || (row >= 2 && board[row - 1][col] == gem && board[row - 2][col] == gem);
 }
@@ -69,6 +71,8 @@ bool Game::hasValidMove()
         int &b = board_[otherRow][otherCol];
         if (!a || !b || a == b)
             return false;
+        if (a == Orb || b == Orb)
+            return true;
         qSwap(a, b);
         const bool valid = matched(row, col) || matched(otherRow, otherCol);
         qSwap(a, b);
@@ -154,7 +158,7 @@ bool Game::findMatches(bool (&marked)[MaxSize][MaxSize]) const
         for (int col = 0; col < cols_; ++col) {
             const int gem = board_[row][col];
             // 连续的空格不参与匹配。
-            if (gem == 0)
+            if (gem == 0 || gem == Orb)
                 continue;
             if (col >= 2 && board_[row][col - 1] == gem && board_[row][col - 2] == gem) {
                 marked[row][col] = marked[row][col - 1] = marked[row][col - 2] = true;
@@ -193,7 +197,7 @@ void gameplayBeforeDrop(const Game &g);
 int gameplayRefill(int types);
 #endif
 
-void Game::dropAndFill()
+void Game::dropAndFill(const Pins &pins)
 {
 #ifdef JEWEL_GAMEPLAY_TEST
     gameplayBeforeDrop(*this);
@@ -202,17 +206,21 @@ void Game::dropAndFill()
         // row 从下往上读，dest 指向下一个写入位置。遇到空格只移动 row，
         // 所以宝石只会原地保留或向下移动，不会覆盖尚未读取的宝石。
         int dest = rows_ - 1;
-        for (int row = rows_ - 1; row >= 0; --row)
-            if (board_[row][col] != 0)
-                board_[dest--][col] = board_[row][col];
-
-        // 例如一列从上到下为 [2, 0, 4, 0]，压实后底部是 [2, 4]。
-        // 顶部 0～dest 行直接覆盖。补充时允许出现新三连，交给下一轮级联处理。
-        while (dest >= 0)
+        auto fixed = [&](int row) { return pins[row * cols_ + col]; };
+        for (int row = rows_ - 1; row >= 0; --row) {
+            if (fixed(row) || !board_[row][col])
+                continue;
+            while (dest >= 0 && fixed(dest))
+                --dest;
+            board_[dest--][col] = board_[row][col];
+        }
+        // 只补普通宝石。旧球参与下落，本回合新生成的球保留落点。
+        for (; dest >= 0; --dest)
+            if (!fixed(dest))
 #ifdef JEWEL_GAMEPLAY_TEST
-            board_[dest--][col] = gameplayRefill(GemTypes);
+                board_[dest][col] = gameplayRefill(GemTypes);
 #else
-            board_[dest--][col] = QRandomGenerator::global()->bounded(1, GemTypes + 1);
+                board_[dest][col] = QRandomGenerator::global()->bounded(1, GemTypes + 1);
 #endif
     }
 }
