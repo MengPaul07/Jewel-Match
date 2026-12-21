@@ -7,6 +7,8 @@ void Game::newGame()
         return;
 
     score_ = 0;
+    inventory_ = StarterKit;
+    armed_ = NoTool;
     selected_ = {-1, -1};
     undoStack_.clear();
     state_ = State::Ready;
@@ -23,6 +25,7 @@ Game::Snapshot Game::snapshot() const
 {
     Snapshot saved{};
     saved.score = score_;
+    saved.inventory = inventory_;
     for (int r = 0; r < rows_; ++r)
         for (int c = 0; c < cols_; ++c)
             saved.board[r][c] = board_[r][c];
@@ -41,7 +44,7 @@ void Game::trySwap(Cell first, Cell second)
         return;
     int &a = board_[first.row][first.col];
     int &b = board_[second.row][second.col];
-    if (a < 1 || a > 5 || b < 1 || b > 5 || a == b)
+    if (a < 1 || a > Orb || b < 1 || b > Orb || a == b)
         return;
 
     state_ = State::Swapping;
@@ -49,6 +52,17 @@ void Game::trySwap(Cell first, Cell second)
 
     qSwap(a, b);
     bool marked[MaxSize][MaxSize]{};
+    // 先交换，再标记该球和所选颜色。其他彩虹球不参与这次清除。
+    if (a == Orb || b == Orb) {
+        const int color = a == Orb ? b : a;
+        const Cell orb = a == Orb ? first : second;
+        for (int r = 0; r < rows_; ++r)
+            for (int c = 0; c < cols_; ++c)
+                marked[r][c] = board_[r][c] == color;
+        marked[orb.row][orb.col] = true;
+        resolve(before, marked, true);
+        return;
+    }
     // 新形成的匹配必须经过至少一个交换点。
     if (!findMatches(marked) ||
         !(marked[first.row][first.col] || marked[second.row][second.col])) {
@@ -57,7 +71,95 @@ void Game::trySwap(Cell first, Cell second)
         return;
     }
 
+    resolve(before, marked, false, first, second);
+}
+
+// 按完整连续段计数。试换提示只读棋盘，真正结算时才记录新球落点。
+int Game::countFives(Pins *pins, Cell first, Cell second) const
+{
+    int awards = 0;
+    auto scan = [&](int row, int col, int dy, int dx, int length) {
+        auto gem = [&](int k) { return board_[row + k*dy][col + k*dx]; };
+        for (int start = 0, end = 0; start < length; start = end) {
+            end = start + 1;
+            while (end < length && gem(end) == gem(start))
+                ++end;
+            if (end - start < 5 || !gem(start) || gem(start) == Orb)
+                continue;
+            ++awards;
+            if (!pins)
+                continue;
+            // 两个交换点都检查，反向拖动也能落在实际构成五连的那一格。
+            auto place = [&](int k) {
+                if (k < start || k >= end)
+                    return false;
+                const int index = (row + k*dy) * cols_ + col + k*dx;
+                if (pins->test(index))
+                    return false;
+                pins->set(index);
+                return true;
+            };
+            auto atSwap = [&](Cell cell) {
+                return dx ? cell.row == row && place(cell.col) : cell.col == col && place(cell.row);
+            };
+            if (atSwap(second) || atSwap(first))
+                continue;
+            // 自然连消取中点。若两条五连相交，共用点已占用时向两侧寻找。
+            const int mid = (start + end - 1) / 2;
+            for (int d = 0; d < end - start; ++d)
+                if (place(mid + d) || place(mid - d))
+                    break;
+        }
+    };
+    for (int r = 0; r < rows_; ++r)
+        scan(r, 0, 0, 1, cols_);
+    for (int c = 0; c < cols_; ++c)
+        scan(0, c, 1, 0, rows_);
+    return awards;
+}
+
+// 预览和实际消除共用范围判断，棋盘边缘的作用范围自然截断。
+bool Game::markTool(Tool tool, Cell target, Marks &marked) const
+{
+    const int y = target.row, x = target.col;
+    if (tool < Hammer || tool >= NoTool || y < 0 || y >= rows_ || x < 0 || x >= cols_
+        || !board_[y][x] || inventory_[tool] <= 0 || (tool == Rainbow && board_[y][x] == Orb))
+        return false;
+    for (int r = 0; r < rows_; ++r) {
+        for (int c = 0; c < cols_; ++c) {
+            switch (tool) {
+            case Rainbow:
+            case Hammer: marked[r][c] = r == y && c == x; break;
+            case Bomb: marked[r][c] = qAbs(r - y) <= 1 && qAbs(c - x) <= 1; break;
+            case Cross: marked[r][c] = r == y || c == x; break;
+            default: return false;
+            }
+        }
+    }
+    return true;
+}
+
+void Game::useTool(Tool tool, Cell target)
+{
+    Marks marked{};
+    if (state_ != State::Ready || !markTool(tool, target, marked))
+        return;
+    const Snapshot before = snapshot();
+    --inventory_[tool];
+    armed_ = NoTool;
+    if (tool == Rainbow) {
+        board_[target.row][target.col] = Orb;
+        selected_ = {-1, -1};
+        undoStack_.pushRecent(before);
+        return;
+    }
+    resolve(before, marked, true);
+}
+
+void Game::resolve(const Snapshot &before, Marks &marked, bool directHit, Cell first, Cell second)
+{
     state_ = State::Resolving;
+    Pins pins;
     // 首轮倍率为 1。第 100 轮仍可正常得分，若还有匹配则整步回滚。
     int round = 0;
     do {
@@ -65,16 +167,27 @@ void Game::trySwap(Cell first, Cell second)
             restore(before);
             return;
         }
+        if (!directHit) {
+            if (round == 1)
+                countFives(&pins, first, second);
+            else
+                countFives(&pins);
+        }
         const int count = removeMatches(marked);
-        if (count < 3 || count > rows_ * cols_) {
+        if (count < (directHit ? 1 : 3) || count > rows_ * cols_) {
             restore(before);
             return;
         }
         score_ += qint64(PointsPerGem) * count * round;
-        // 同步记录本轮的空位与补齐结果，供窗口在结算后回放。
-        if (isVisible()) refreshBoard();
-        dropAndFill();
-        if (isVisible()) refreshBoard();
+        directHit = false;
+        // 五颗照常计分，在清空的落点生成新球，固定至本回合的连消结束。
+        if (pins.any())
+            for (int i = 0; i < rows_ * cols_; ++i)
+                if (pins[i])
+                    board_[i / cols_][i % cols_] = Orb;
+        if (isVisible()) refreshBoard(pins);
+        dropAndFill(pins);
+        if (isVisible()) refreshBoard(pins);
     } while (findMatches(marked));
 
     // 洗牌属于当前回合。等棋盘稳定可玩后才入栈，失败不会挤掉旧记录。
@@ -103,6 +216,8 @@ void Game::restore(const Snapshot &snapshot)
         for (int col = 0; col < cols_; ++col)
             board_[row][col] = snapshot.board[row][col];
     score_ = snapshot.score;
+    inventory_ = snapshot.inventory;
+    armed_ = NoTool;
     selected_ = {-1, -1};
     refreshBoard();
 }

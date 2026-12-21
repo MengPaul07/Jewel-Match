@@ -45,7 +45,7 @@ int Game::removeMatches(const bool (&marked)[MaxSize][MaxSize])
     return twoRounds && remaining == 1 ? 3 : count;
 }
 
-void Game::dropAndFill()
+void Game::dropAndFill(const Pins &)
 {
     ++fills;
     board_[2][2] = 5;
@@ -100,7 +100,7 @@ struct TurnTest {
             g.trySwap({0,0}, bad);
             g.trySwap(bad, {0,0});
         }
-        for (int gem : {0, 1, -1, 6}) {
+        for (int gem : {0, 1, -1, 7}) {
             g.board_[0][1] = gem;
             g.trySwap({0,0}, {0,1});
         }
