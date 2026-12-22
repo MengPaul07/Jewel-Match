@@ -1,0 +1,17 @@
+# 版本迭代记录
+
+下表按发布时间倒序排列，日期为 2026 年北京时间。发布者负责生成 Release，开发分工见[项目管理记录](docs/team.md)。
+
+|版本|日期|标签提交|更新|发布者|关联 PR|
+|---|---|---|---|---|---|
+|[v1.2.1](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.2.1)|12-21|[8095b37](https://github.com/MengPaul07/Jewel-Match/commit/8095b37)|五连生成彩虹球，加入四种道具，撤销同步恢复库存。|严子宁|[#23](https://github.com/MengPaul07/Jewel-Match/pull/23)|
+|[v1.2.0](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.2.0)|12-21|[7d23771](https://github.com/MengPaul07/Jewel-Match/commit/7d23771)|星际场景、拖动交换、小星文字与表情反馈。|严子宁|[#23](https://github.com/MengPaul07/Jewel-Match/pull/23)|
+|[v1.1.0](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.1.0)|12-21|[744f7cf](https://github.com/MengPaul07/Jewel-Match/commit/744f7cf)|枚举首轮收益、预览消除范围，增加连消飘字和三档回放。|赵晨阳|[#22](https://github.com/MengPaul07/Jewel-Match/pull/22)|
+|[v1.0.1](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.0.1)|12-21|[a395ee4](https://github.com/MengPaul07/Jewel-Match/commit/a395ee4)|合入固定棋盘与可控补充序列，自动测试由 10 项增至 18 项。|赵晨阳|[#21](https://github.com/MengPaul07/Jewel-Match/pull/21)|
+|[v1.0](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.0)|12-18|[d47d190](https://github.com/MengPaul07/Jewel-Match/commit/d47d190)|基础三消、级联计分、整步撤销、提示与动画。|严子宁|[#1](https://github.com/MengPaul07/Jewel-Match/pull/1)、[#17](https://github.com/MengPaul07/Jewel-Match/pull/17)、[#18](https://github.com/MengPaul07/Jewel-Match/pull/18)、[#19](https://github.com/MengPaul07/Jewel-Match/pull/19)|
+
+## 版本与证据
+
+- v1.2.0 和 v1.2.1 由两次提交构成，通过同一份 [PR #23](https://github.com/MengPaul07/Jewel-Match/pull/23) 合并。v1.2.1 与合并提交 a0c3c52 的文件树一致。可[对比这两版](https://github.com/MengPaul07/Jewel-Match/compare/v1.2.0...v1.2.1)。
+- v1.0 标签保留早期工程版本字段，后续由 [PR #20](https://github.com/MengPaul07/Jewel-Match/pull/20) 校正。历史记录见[初版复测](https://github.com/MengPaul07/Jewel-Match/blob/44d7098/docs/testing.md)、[v1.1.0 汇总](https://github.com/MengPaul07/Jewel-Match/blob/v1.1.0/docs/testing.md)和[当前测试](docs/testing.md)。
+- 每版发布页均有 Windows x64 压缩包。复现实验时请同时记录标签、编译套件与测试目标，避免混用不同版本的截图和成绩。
