@@ -1,6 +1,6 @@
 # 回合模块测试记录
 
-以下保留回合开发阶段的 8 项和 9 项结果。界面合入后的 10 项结果见 [v1.0 集成复测](testing.md)。
+以下保留回合开发阶段的 8 项和 9 项结果。界面合入后的 10 项结果见 [v1.0 集成复测](https://github.com/MengPaul07/Jewel-Match/blob/44d7098/docs/testing.md)，最新报告见[当前复测](testing.md)。
 
 2026-12-18，提交 20bf88c。Windows、Qt 6.12.0、MinGW 13.1.0、CMake 3.30.5、Ninja 1.12.1。
 

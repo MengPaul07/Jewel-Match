@@ -1,5 +1,7 @@
 # 宝石消消乐 v1.2.1 · 道具版
 
+[下载 Windows x64](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.2.1) · [版本记录](CHANGELOG.md) · [项目设计](docs/design.md) · [项目管理](docs/team.md) · [测试报告](docs/testing.md)
+
 在 v1.2.0 的科幻界面与小星文字播报基础上，加入四种限量道具和棋盘彩虹球。五连得到的球直接出现在棋盘上，道具栏的彩虹球则可以改变任意一颗普通宝石。
 
 提示按首轮去重得分推荐交换，不预测随机补充。同分优先五连。小星只用文字气泡和机器人表情播报。可用 0.5×、1×、2× 回放最近的有效操作，回放不重新计分。撤销或重开会清空回放。
@@ -7,7 +9,7 @@
 
 数据结构综合实训：用 Qt 实现宝石消消乐。项目使用原生二维数组保存棋盘，用手写循环队列管理待消除坐标，用顺序栈保存撤销快照。
 
-## 开发进度
+## 操作方式
 
 棋盘用五种颜色和轮廓区分宝石。按住鼠标左键，将宝石拖到上、下、左、右相邻的一格，松开即可交换。拖回原格或按 Esc 可取消。也可以依次点击两颗相邻宝石，或用方向键移动焦点，按回车或空格选中。横向或纵向连成三颗即可消除。点击“提示”后，金色虚线框会标出一组可以交换的宝石。
 
@@ -40,21 +42,20 @@
 
 本版使用 C++17、Qt 6.9.3 MinGW 64 位、MinGW 13.1.0、CMake 和 Ninja。可以在 Qt Creator 打开本目录的 CMakeLists.txt，选择与 Qt 匹配的 MinGW 套件。Windows 运行包可直接启动 JewelMatch.exe。
 
-命令行构建时，先在 Qt 开发终端配置好 Qt、MinGW、CMake 和 Ninja 的 PATH，将 Qt6_ROOT 指向本机 Qt 的 mingw_64 目录。进入 Source 目录后运行以下命令。
+命令行构建时，先在 Qt 开发终端配置好 Qt、MinGW、CMake 和 Ninja 的 PATH，将 Qt6_ROOT 指向本机 Qt 的 mingw_64 目录。进入仓库根目录后运行以下命令。
 
     cmake --preset release -DJEWEL_TURN_TESTS=ON -DCMAKE_PREFIX_PATH="$env:Qt6_ROOT"
     cmake --build --preset release
     ctest --test-dir build/release --output-on-failure
     ./build/release/JewelMatch.exe
 
-## 模块分工
+## 模块分工与迭代贡献
 
-
-参见 [规范](CONTRIBUTING.md)、[接口](docs/design.md)、[需求](docs/requirements.md)、[测试](docs/testing.md)。
-
-|成员|分支|职责|
+|成员与账号|主要分支|实际工作与证据|
 |---|---|---|
-|赵晨阳 bobemanek767-lgtm|feature/turn|game.cpp 回合撤销、集成及 game.h|
-|刘腾俊 MengPaul07|feature/board|board.cpp 棋盘规则|
-|严子宁 MrNucleus|feature/ui|gameview.cpp 界面|
-|崔津硕 Amynos634|test/gameplay|tests/ 固定盘与测试|
+|赵晨阳 · bobemanek767-lgtm|feature/turn、feature/strategy-replay|组织拆分与集成，完成回合、计分、整步撤销、首轮收益推荐、连消飘字与倍速回放，发布 v1.0.1、v1.1.0。[#1](https://github.com/MengPaul07/Jewel-Match/pull/1)、[#16](https://github.com/MengPaul07/Jewel-Match/pull/16)、[#18](https://github.com/MengPaul07/Jewel-Match/pull/18)、[#20](https://github.com/MengPaul07/Jewel-Match/pull/20)、[#21](https://github.com/MengPaul07/Jewel-Match/pull/21)、[#22](https://github.com/MengPaul07/Jewel-Match/pull/22)|
+|刘腾俊 · MengPaul07|feature/board|建立初始工程与容器框架，完成初盘、扫描去重、队列消除、重力补齐、合法步和死局洗牌。8fbc3f8、[#17](https://github.com/MengPaul07/Jewel-Match/pull/17)|
+|严子宁 · MrNucleus|feature/ui|宝石绘制、交互、初版提示与逐轮动画。随后实现科幻场景、拖动、小星、彩虹球及道具，扩展快照和提示。[#19](https://github.com/MengPaul07/Jewel-Match/pull/19)、[#23](https://github.com/MengPaul07/Jewel-Match/pull/23)|
+|崔津硕 · Amynos634|test/gameplay|固定棋盘与补充序列、8 个集成场景、终盘逐格校验及验收报告。c16e527，由 [#21](https://github.com/MengPaul07/Jewel-Match/pull/21) 集成|
+
+[需求与规则](docs/requirements.md) · [协作规范](CONTRIBUTING.md) · [固定盘验收](docs/gameplay-tests.md)
