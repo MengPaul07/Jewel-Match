@@ -1,4 +1,6 @@
-# 宝石消消乐 v1.5.2 · 星海荣誉版
+# 宝石消消乐 v1.5.3 · 星海流光版
+
+**v1.5.3 · 星海流光**  连消艺术字采用弧形排字、逐字回弹和扫光。模式切换、重开和下一关增加渐变过渡，成就墙与通关窗口支持滑入淡出。
 
 **v1.5.2 · 星海荣誉**  通关界面换为星轨与金星动画，分开展示本关步数、得分、下一关奖励和新称号。第十关完成后可重新挑战第一关。
 
@@ -10,7 +12,7 @@
 
 **v1.3.0 · 星芒**  彩虹球清色增加流光轨迹，五消和连消触发渐变描边艺术字，精彩回合延长展示时间。
 
-[下载 Windows x64](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.5.2) · [版本记录](CHANGELOG.md) · [项目设计](docs/design.md) · [项目管理](docs/team.md) · [测试报告](docs/testing.md)
+[下载 Windows x64](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.5.3) · [版本记录](CHANGELOG.md) · [项目设计](docs/design.md) · [项目管理](docs/team.md) · [测试报告](docs/testing.md)
 
 在 v1.2.0 的科幻界面与小星文字播报基础上，加入四种限量道具和棋盘彩虹球。五连得到的球直接出现在棋盘上，道具栏的彩虹球则可以改变任意一颗普通宝石。
 

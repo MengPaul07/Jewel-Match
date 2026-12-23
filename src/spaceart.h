@@ -4,6 +4,7 @@
 #include <QPainter>
 
 namespace SpaceArt {
+void praise(QPainter &p, QRectF bounds, QPointF score, int round, int count, double t);
 QPixmap gem(int id);
 QPixmap emblem();
 void drawGrid(QPainter &p, const QRectF &bounds, int rows, int cols);

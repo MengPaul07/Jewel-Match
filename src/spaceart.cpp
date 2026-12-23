@@ -295,3 +295,84 @@ void Command::paintEvent(QPaintEvent *)
     p.drawText(rect().adjusted(left + iconSide + gap, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, text());
 }
 } // namespace SpaceArt
+
+#include <QPainterPath>
+#include <cmath>
+
+void SpaceArt::praise(QPainter &p, QRectF bounds, QPointF score, int round, int count, double t)
+{
+    const bool amazing = round >= 3 || count >= 9;
+    const QString word = amazing ? "AMAZING!" : round == 2 ? "COMBO!" : "BRILLIANT!";
+    const QColor bright(amazing ? "#ffef89" : round == 2 ? "#8bffff" : "#ffc4ff");
+    const QColor base(amazing ? "#ff633e" : round == 2 ? "#3284ff" : "#ac4eff");
+    QFont font("Segoe UI Black");
+    font.setWeight(QFont::Black);
+    font.setPixelSize(72);
+    QFontMetricsF metrics(font);
+    const double width = metrics.horizontalAdvance(word);
+    const double unit = qMin(bounds.width()*.70/width, bounds.height()/385.);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setOpacity(qBound(0.,qMin(t*10,(1-t)*5),1.));
+    p.translate(bounds.center().x(),bounds.center().y() +
+        (score.y() > bounds.center().y() ? -.23 : .23)*bounds.height() - 10*t);
+    p.scale(unit,unit);
+    p.rotate(-5);
+    QPainterPath letters;
+    // 每个字母沿浅弧依次弹起，短暂回弹后停在同一条弧线上。
+    double x = -width/2;
+    for (int i=0; i<word.size(); ++i) {
+        const double advance = metrics.horizontalAdvance(word[i]);
+        const double u = qBound(0.,(t-.014*i)*3.5,1.);
+        const double spring = 1 - std::pow(1-u,3)*std::cos(6*u);
+        const double offset = (x+advance/2)/width;
+        QTransform m;
+        m.translate(x+advance/2,20+54*offset*offset+22*(1-spring));
+        m.rotate(16*offset);
+        m.shear(-.17,0);
+        m.scale(spring,spring);
+        QPainterPath letter;
+        letter.addText(-advance/2,0,font,QString(word[i]));
+        letters.addPath(m.map(letter));
+        x += advance;
+    }
+    const QRectF box = letters.boundingRect();
+    auto outline = [&](QColor color, double size) {
+        p.strokePath(letters,QPen(color,size,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+    };
+    p.save();
+    p.translate(0,6);
+    outline(QColor("#140e39"),15);
+    p.fillPath(letters,base.darker(175));
+    p.restore();
+    outline(QColor("#251751"),13);
+    outline(bright,6);
+    outline(QColor("#312058"),3);
+    QLinearGradient enamel(box.topLeft(),box.bottomLeft());
+    enamel.setColorAt(0,Qt::white);
+    enamel.setColorAt(.42,bright);
+    enamel.setColorAt(.49,base.lighter(125));
+    enamel.setColorAt(1,base);
+    p.fillPath(letters,enamel);
+    // 斜向高光限制在字形内部。
+    const double shine = width*(t*1.9-1.05);
+    QLinearGradient glint(shine-40,-10,shine+40,14);
+    glint.setColorAt(0,Qt::transparent);
+    glint.setColorAt(.5,QColor(255,255,255,220));
+    glint.setColorAt(1,Qt::transparent);
+    p.fillPath(letters,glint);
+    p.setPen(Qt::NoPen);
+    for (int i=0;i<12;++i) {
+        const double a=i*3.14159265/6;
+        const double r=1-.54*std::pow(1-t,4)+.12*t;
+        const double size=(i%3 ? 7 : 14)*std::sin(t*3.14159265);
+        p.save();
+        p.translate((width*.5+32)*r*std::cos(a),68*r*std::sin(a));
+        p.rotate(50*t);
+        p.setBrush(i%2 ? bright : QColor(Qt::white));
+        p.drawPolygon(QPolygonF{{0,-size},{size*.2,-size*.2},{size*.7,0},{size*.2,size*.2},
+            {0,size},{-size*.2,size*.2},{-size*.7,0},{-size*.2,-size*.2}});
+        p.restore();
+    }
+    p.restore();
+}

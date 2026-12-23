@@ -1,4 +1,5 @@
 #include "game.h"
+#include "spaceart.h"
 #include <QApplication>
 #include <QComboBox>
 #include <QEventLoop>
@@ -191,6 +192,21 @@ struct TurnTest {
         cells[6][1]->click();
         CHECK(hinted() == 0 && cells[6][1]->isChecked());
         capture("selected");
+        if (qEnvironmentVariableIsSet("JEWEL_PRAISE")) {
+            // 在同一实机棋盘上预览不同轮次的字形和动效。
+            const auto background = g.grab();
+            const QRect field(cells[0][0]->mapTo(&g,QPoint()),
+                cells[7][7]->mapTo(&g,cells[7][7]->rect().bottomRight()));
+            for (int round=1; round<=3; ++round) {
+                for (int i=0;i<=20;++i) {
+                    auto frame = background;
+                    QPainter painter(&frame);
+                    SpaceArt::praise(painter,field,field.bottomLeft(),round,5,i/20.);
+                    painter.end();
+                    CHECK(frame.save(QString("build/praise%1-%2.png").arg(round).arg(i)));
+                }
+            }
+        }
         cells[7][1]->click();
         CHECK(g.state_ == Game::State::Swapping && animation->state() == QAbstractAnimation::Running);
         CHECK(!restart->isEnabled() && !hint->isEnabled() && !g.undoButton_->isEnabled());

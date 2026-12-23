@@ -16,6 +16,69 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QGridLayout>
+#include <QPropertyAnimation>
+#include <QGraphicsOpacityEffect>
+
+namespace {
+// 开关窗口共用一条时间线，快速关闭时从当前透明度反向播放。
+class StarDialog : public QDialog {
+    QVariantAnimation fade;
+    QPoint resting;
+    int resultCode = 0;
+public:
+    explicit StarDialog(QWidget *parent, Qt::WindowFlags flags = {})
+        : QDialog(parent, flags) {
+        fade.setStartValue(0.);
+        fade.setEndValue(1.);
+        fade.setEasingCurve(QEasingCurve::OutCubic);
+        connect(&fade,&QVariantAnimation::valueChanged,this,[this](const QVariant &value){
+            const double t = value.toDouble();
+            setWindowOpacity(t);
+            move(resting + QPoint(0,qRound(16*(1-t))));
+        });
+        connect(&fade,&QVariantAnimation::finished,this,[this]{
+            if (fade.direction() == QAbstractAnimation::Backward)
+                QDialog::done(resultCode);
+        });
+    }
+    void showEvent(QShowEvent *event) override {
+        QDialog::showEvent(event);
+        resting = pos();
+        setWindowOpacity(0);
+        fade.setDuration(215);
+        fade.start();
+    }
+    void done(int result) override {
+        if (!isVisible() || !fade.currentTime()) return QDialog::done(result);
+        resultCode = result;
+        fade.setDirection(QAbstractAnimation::Backward);
+        if (fade.state() == QAbstractAnimation::Stopped) {
+            resting = pos();
+            fade.setDuration(145);
+            fade.start();
+        }
+    }
+};
+
+// 用切换前的棋盘做短暂淡出，新棋盘立即完成布局。
+void dissolve(QWidget *window, const QPixmap &previous)
+{
+    auto *cover = new QLabel(window);
+    cover->setAttribute(Qt::WA_TransparentForMouseEvents);
+    cover->setGeometry(window->rect());
+    cover->setPixmap(previous);
+    auto *opacity = new QGraphicsOpacityEffect(cover);
+    cover->setGraphicsEffect(opacity);
+    auto *fade = new QPropertyAnimation(opacity,"opacity",cover);
+    fade->setDuration(240);
+    fade->setStartValue(1.);
+    fade->setEndValue(0.);
+    fade->setEasingCurve(QEasingCurve::InOutSine);
+    QObject::connect(fade,&QPropertyAnimation::finished,cover,&QObject::deleteLater);
+    cover->show();
+    fade->start();
+}
+}
 
 namespace {
 const QStringList Titles{"初航者", "十步闪耀", "道具达人", "连锁大师", "徒手破冰", "星海领航员"};
@@ -26,7 +89,7 @@ void showMedals(QWidget *parent)
 {
     QSettings profile("JewelMatch","Journey");
     const int mask = profile.value("medals",0).toInt();
-    QDialog wall(parent);
+    StarDialog wall(parent);
     wall.setWindowTitle("星海荣誉 · 成就墙");
     wall.setStyleSheet(R"(
         QDialog {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0a1737,stop:1 #231849);}
@@ -707,7 +770,7 @@ public:
             const QColor tone = round == 1 ? "#77f6df" : round == 2 ? "#ffdf74" : "#ffc1ff";
             const auto delta = frames[step].score - frames[step - 1].score;
             const QString text = round == 1 ? QString("+%1").arg(delta)
-                : QString("COMBO ×%1   +%2").arg(round).arg(delta);
+                : QString("×%1   +%2").arg(round).arg(delta);
             QFont font("Segoe UI");
             font.setBold(true);
             font.setPixelSize(qBound(12, side / 2, 23));
@@ -731,27 +794,7 @@ public:
             p.drawRoundedRect(pill, h/2, h/2);
             p.drawText(pill, Qt::AlignCenter, text);
             if (count >= 5 || round >= 2) {
-                const QString praise = round >= 3 || count >= 9 ? "AMAZING!" :
-                    round == 2 ? "COMBO!" : "BRILLIANT!";
-                QFont face("Arial Black");
-                face.setItalic(true);
-                face.setPixelSize(qMin(46, side));
-                QPainterPath glyph;
-                glyph.addText(0, 0, face, praise);
-                const QRectF box = glyph.boundingRect();
-                const double zoom = qMin(1., bounds.width()*.82/box.width()) *
-                    (1. - .32*std::exp(-7*t)*std::cos(12*t));
-                p.translate(bounds.center().x(), bounds.center().y() +
-                    (anchor.y() > bounds.center().y() ? -1 : 1)*bounds.height()*.23);
-                p.scale(zoom,zoom);
-                p.translate(-box.center());
-                QLinearGradient gold(0,box.top(),0,box.bottom());
-                gold.setColorAt(0, Qt::white);
-                gold.setColorAt(.45, QColor("#ffec78"));
-                gold.setColorAt(1, QColor("#ff8043"));
-                p.strokePath(glyph, QPen(QColor("#392467"),8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-                p.strokePath(glyph, QPen(Qt::white,2));
-                p.fillPath(glyph,gold);
+                SpaceArt::praise(p, bounds, anchor, round, count, t);
             }
         }
     }
@@ -983,7 +1026,9 @@ Game::Game(int rows, int cols, QWidget *parent)
         QSettings save("JewelMatch","Journey");
         stage_.id = stage_.id ? 0 : qBound(1,save.value("next",1).toInt(),10);
         bonus_ = qBound(-1,save.value("reward",-1).toInt(),int(NoTool)+1);
+        const auto previous = grab();
         newGame();
+        dissolve(this,previous);
     });
     board->targets = [this](int index) {
         Marks mask{};
@@ -1032,7 +1077,9 @@ Game::Game(int rows, int cols, QWidget *parent)
         }
     }
     connect(ui->restart, &QPushButton::clicked, this, [this, ui] {
+        const auto previous = grab();
         newGame();
+        dissolve(this,previous);
         ui->assistant->announce(tr("新棋盘准备好了！"), Announcer::Happy);
     });
     connect(undoButton_, &QPushButton::clicked, this, [this, ui] {
@@ -1285,16 +1332,23 @@ void Game::playFrames(bool replay)
     ui->assistant->announce(fired == NoTool ? tr("正在交换")
                                             : tr("%1启动！").arg(QString::fromUtf8(ToolNames[fired])));
     const int stages = board->frames.size() - 1;
-    const int tail = board->frames.last().phase == Phase::Rebound ? ReboundMs : StageMs * (stages - 1);
-    const bool highlight = stages >= 5 || score_ - board->frames.first().score >= 50;
-    const int duration = qMin(SwapMs + tail + (highlight ? 420 : 0), 5000);
+    // 只延长出现艺术字的消除帧，交换和下落保持原速。
+    QVector<int> ends{0, SwapMs};
+    for (int i=2; i<=stages; ++i) {
+        const auto &frame = board->frames[i];
+        const bool praise = frame.phase == Phase::Clear &&
+            (i >= 4 || frame.score - board->frames[i-1].score >= 50);
+        const int ms = frame.phase == Phase::Rebound ? ReboundMs : praise ? 580 : StageMs;
+        ends.append(ends.last()+ms);
+    }
+    const int duration = qMin(ends.last(),5000);
     if (replay) ui->assistant->announce(tr("正在回放"));
     const double rate = replay ? ui->speed->currentData().toDouble() : 1.;
     ui->timeline->setDuration(int(duration / rate));
-    if (stages == 1)
-        ui->timeline->setKeyValues({ { 0., 0. }, { 1., 1. } });
-    else
-        ui->timeline->setKeyValues({ { 0., 0. }, { qreal(SwapMs) / duration, 1. }, { 1., double(stages) } });
+    QVariantAnimation::KeyValues keys;
+    for (int i=0;i<=stages;++i)
+        keys.append({double(ends[i])/ends.last(),double(i)});
+    ui->timeline->setKeyValues(keys);
     ui->timeline->start();
 }
 
@@ -1363,11 +1417,11 @@ void Game::refreshBoard(const Pins &pins)
 }
 
 namespace {
-class Victory final : public QDialog {
+class Victory final : public StarDialog {
     QPixmap star = SpaceArt::gem(4);
     qreal phase = 0;
 public:
-    explicit Victory(QWidget *parent) : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint) {
+    explicit Victory(QWidget *parent) : StarDialog(parent, Qt::Dialog | Qt::FramelessWindowHint) {
         setAttribute(Qt::WA_TranslucentBackground);
         setWindowTitle(tr("挑战成功"));
         setFixedWidth(374);
@@ -1478,5 +1532,7 @@ void Game::finishStage()
         showVictory(reward, names);
         stage_.id = next;
     }
+    const auto previousBoard = isVisible() ? grab() : QPixmap();
     newGame();
+    if (!previousBoard.isNull()) dissolve(this,previousBoard);
 }
