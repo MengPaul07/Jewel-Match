@@ -33,7 +33,7 @@ public:
         fade.setEasingCurve(QEasingCurve::OutCubic);
         connect(&fade,&QVariantAnimation::valueChanged,this,[this](const QVariant &value){
             const double t = value.toDouble();
-            setWindowOpacity(t);
+            setWindowOpacity(fade.direction() == QAbstractAnimation::Forward ? .25 + .75*t : t);
             move(resting + QPoint(0,qRound(16*(1-t))));
         });
         connect(&fade,&QVariantAnimation::finished,this,[this]{
@@ -44,7 +44,7 @@ public:
     void showEvent(QShowEvent *event) override {
         QDialog::showEvent(event);
         resting = pos();
-        setWindowOpacity(0);
+        setWindowOpacity(.25);
         fade.setDuration(215);
         fade.start();
     }
@@ -1022,7 +1022,11 @@ Game::Game(int rows, int cols, QWidget *parent)
     auto *board = ui->board;
     connect(ui->mode, &QPushButton::clicked, this, [this] {
         if (state_ != State::Ready) return;
+#ifdef JEWEL_GAMEPLAY_TEST
+        QSettings save(QSettings::IniFormat,QSettings::UserScope,"JewelMatch","Journey");
+#else
         QSettings save("JewelMatch","Journey");
+#endif
         stage_.id = stage_.id ? 0 : qBound(1,save.value("next",1).toInt(),10);
         bonus_ = qBound(-1,save.value("reward",-1).toInt(),int(NoTool)+1);
         const auto previous = grab();
@@ -1209,7 +1213,14 @@ Game::Game(int rows, int cols, QWidget *parent)
             return;
         }
         if (stage_.id && (stage_.won() || stage_.used >= 16 + extra_)) {
-            finishStage();
+            // 先退出动画计时器回调，再启动结算窗口的事件循环。
+            // 否则 Qt 动画时钟无法推进，透明弹窗会一直拦截棋盘输入。
+            state_ = State::Resolving;
+            refreshBoard();
+            QTimer::singleShot(0, this, [this] {
+                state_ = State::Ready;
+                if (isVisible()) finishStage();
+            });
             return;
         }
         if (board->fired == Rainbow) {
@@ -1547,7 +1558,11 @@ void Game::finishStage()
         layout->addWidget(retry);
         panel.exec();
     } else {
+#ifdef JEWEL_GAMEPLAY_TEST
+        QSettings save(QSettings::IniFormat,QSettings::UserScope,"JewelMatch","Journey");
+#else
         QSettings save("JewelMatch","Journey");
+#endif
         bonus_ = QRandomGenerator::global()->bounded(int(NoTool)+2);
         const QString reward = bonus_ < NoTool ? QString::fromUtf8(ToolNames[bonus_]) + " +1" :
             bonus_ == NoTool ? tr("步数 +3") : tr("撤销 +1");

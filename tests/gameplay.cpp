@@ -1,5 +1,8 @@
 #include "game.h"
 #include <QApplication>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QPushButton>
 #include <QTimer>
@@ -305,6 +308,45 @@ struct TurnTest {
         checkSame(g, before, 0);
     }
 
+    static void transition(Game &g)
+    {
+        QTemporaryDir dir;
+        CHECK(dir.isValid());
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+        g.show();
+        for (int id : {3,4,10}) {
+            g.stage_.id = id;
+            g.newGame();
+            g.stage_.used = 15;
+            g.stage_.cleared = g.stage_.target()-1;
+            g.stage_.ice.reset();
+            g.stage_.ice.set(0);
+            g.armed_ = Game::Hammer;
+            QEventLoop loop;
+            QTimer poll;
+            QElapsedTimer elapsed, visible;
+            elapsed.start();
+            bool clicked = false;
+            QObject::connect(&poll,&QTimer::timeout,&g,[&] {
+                CHECK(elapsed.elapsed() < 8000);
+                if (auto *dlg = QApplication::activeModalWidget()) {
+                    if (!visible.isValid()) visible.start();
+                    if (visible.elapsed() < 350 || clicked) return;
+                    CHECK(dlg->windowTitle() == "挑战成功");
+                    CHECK(dlg->windowOpacity() > .95);
+                    clicked = true;
+                    dlg->findChild<QPushButton*>()->click();
+                } else if (clicked && g.stage_.id == id%10+1) loop.quit();
+            });
+            poll.start(25);
+            g.buttons_[0][0]->click();
+            loop.exec();
+            CHECK(g.stage_.used == 0 && g.buttons_[0][0]->isEnabled());
+            g.buttons_[0][0]->click();
+            CHECK(g.selected_.row == 0);
+        }
+    }
+
     static void retry(Game &g)
     {
         for (int scenario : {0,1,2}) {
@@ -478,5 +520,6 @@ int main(int argc, char **argv)
     else if (std::strcmp(argv[1], "progress") == 0) TurnTest::progress(g);
     else if (std::strcmp(argv[1], "victory") == 0) TurnTest::victory(g);
     else if (std::strcmp(argv[1], "retry") == 0) TurnTest::retry(g);
+    else if (std::strcmp(argv[1], "transition") == 0) TurnTest::transition(g);
     else return 2;
 }
