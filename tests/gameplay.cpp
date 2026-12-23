@@ -1,5 +1,6 @@
 #include "game.h"
 #include <QApplication>
+#include <QLabel>
 #include <QPushButton>
 #include <QTimer>
 #include <cstdio>
@@ -304,6 +305,35 @@ struct TurnTest {
         checkSame(g, before, 0);
     }
 
+    static void retry(Game &g)
+    {
+        for (int scenario : {0,1,2}) {
+            g.stage_.id = 6;
+            g.bonus_ = Game::NoTool;
+            g.newGame();
+            g.stage_.used = 19;
+            g.stage_.cleared = g.stage_.target() + (scenario == 1 ? 4 : -5);
+            g.stage_.ice.reset();
+            if (scenario != 2) g.stage_.ice.set(3);
+            bool seen = false;
+            QTimer::singleShot(qEnvironmentVariableIsSet("JEWEL_PREVIEW") ? 950 : 60,[&]{
+                auto *dlg = QApplication::activeModalWidget();
+                CHECK(dlg && dlg->windowTitle() == "步数用完");
+                QString message;
+                for (auto *line : dlg->findChildren<QLabel*>())
+                    if (line->text().startsWith("还差")) message = line->text();
+                CHECK(message == (scenario == 0 ? "还差 5 颗宝石、1 块冰" :
+                    scenario == 1 ? "还差 1 块冰" : "还差 5 颗宝石"));
+                if (qEnvironmentVariableIsSet("JEWEL_PREVIEW"))
+                    dlg->grab().save(QString("build/retry%1.png").arg(scenario));
+                seen = true;
+                dlg->findChild<QPushButton*>()->click();
+            });
+            g.finishStage();
+            CHECK(seen && g.stage_.id == 6 && g.stage_.used == 0 && g.extra_ == 3);
+        }
+    }
+
     static void victory(Game &g)
     {
         for (int id : {1,10}) {
@@ -447,5 +477,6 @@ int main(int argc, char **argv)
     }
     else if (std::strcmp(argv[1], "progress") == 0) TurnTest::progress(g);
     else if (std::strcmp(argv[1], "victory") == 0) TurnTest::victory(g);
+    else if (std::strcmp(argv[1], "retry") == 0) TurnTest::retry(g);
     else return 2;
 }

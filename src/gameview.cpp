@@ -120,7 +120,6 @@ void showMedals(QWidget *parent)
     wall.exec();
 }
 }
-#include <QMessageBox>
 #include <QRandomGenerator>
 #include <QPushButton>
 #include <QScreen>
@@ -1172,7 +1171,7 @@ Game::Game(int rows, int cols, QWidget *parent)
                 const auto delta = frame.score - previous;
                 scoreLabel_->setText(QString::number(previous));
                 ui->status->setText(board->replaying
-                    ? tr("回放 · %1 颗 × %2 × %3 = %4 分")
+                    ? tr("回放 %1 × %2 × %3 = %4")
                         .arg(delta / PointsPerGem / round).arg(PointsPerGem).arg(round).arg(delta)
                     : tr("第 %1 轮消除   +%2 分").arg(round).arg(delta));
                 break;
@@ -1220,7 +1219,7 @@ Game::Game(int rows, int cols, QWidget *parent)
         if (board->earned > 0) {
             QString text = tr("五连！生成 %1 颗彩虹球，+%2 分").arg(board->earned).arg(gain);
             if (rounds > 1)
-                text = tr("%1 连消！生成彩虹球 ×%2，+%3 分").arg(rounds).arg(board->earned).arg(gain);
+                text = tr("%1 连消 · 彩虹球×%2 +%3分").arg(rounds).arg(board->earned).arg(gain);
             ui->assistant->announce(text, Announcer::Combo);
             return;
         }
@@ -1228,7 +1227,7 @@ Game::Game(int rows, int cols, QWidget *parent)
             ui->assistant->announce(tr("没能连成三颗，换个方向试试！"), Announcer::Retry);
             return;
         }
-        QString message = rounds > 1 ? tr("%1 连消！获得 %2 分").arg(rounds).arg(gain)
+        QString message = rounds > 1 ? tr("%1 连消 +%2 分").arg(rounds).arg(gain)
                                      : tr("消除成功！获得 %1 分").arg(gain);
         if (shuffled)
             message += tr("，已洗牌");
@@ -1417,13 +1416,16 @@ void Game::refreshBoard(const Pins &pins)
 }
 
 namespace {
-class Victory final : public StarDialog {
-    QPixmap star = SpaceArt::gem(4);
+class StageResult final : public StarDialog {
+    const bool won;
+    const QPixmap emblem;
     qreal phase = 0;
 public:
-    explicit Victory(QWidget *parent) : StarDialog(parent, Qt::Dialog | Qt::FramelessWindowHint) {
+    StageResult(QWidget *parent, bool success)
+        : StarDialog(parent, Qt::Dialog | Qt::FramelessWindowHint),
+          won(success), emblem(SpaceArt::gem(success ? 4 : 1)) {
         setAttribute(Qt::WA_TranslucentBackground);
-        setWindowTitle(tr("挑战成功"));
+        setWindowTitle(won ? tr("挑战成功") : tr("步数用完"));
         setFixedWidth(374);
         auto *animation = new QVariantAnimation(this);
         animation->setDuration(800);
@@ -1448,7 +1450,7 @@ public:
         p.drawRoundedRect(rect().adjusted(2,2,-2,-2),26,26);
         p.translate(width()/2,68);
         QRadialGradient halo(0,0,68);
-        halo.setColorAt(0,QColor(255,192,63,155));
+        halo.setColorAt(0,won ? QColor(255,192,63,155) : QColor(55,208,255,185));
         halo.setColorAt(1,Qt::transparent);
         p.setPen(Qt::NoPen);
         p.setBrush(halo);
@@ -1471,14 +1473,14 @@ public:
         }
         const double scale = 1-.65*std::exp(-6*phase)*std::cos(11*phase);
         p.scale(scale,scale);
-        p.drawPixmap(QRect(-48,-48,96,96),star);
+        p.drawPixmap(QRect(-48,-48,96,96),emblem);
     }
 };
 }
 
 void Game::showVictory(const QString &reward, const QStringList &titles)
 {
-    Victory panel(this);
+    StageResult panel(this,true);
     auto *layout = new QVBoxLayout(&panel);
     layout->setContentsMargins(24,122,24,24);
     layout->setSpacing(10);
@@ -1512,8 +1514,38 @@ void Game::showVictory(const QString &reward, const QStringList &titles)
 void Game::finishStage()
 {
     if (!stage_.won()) {
-        QMessageBox::information(this,tr("步数用完"),tr("还差 %1 颗宝石、%2 块冰。再试一次！")
-            .arg(qMax(0,stage_.target()-stage_.cleared)).arg(stage_.ice.count()));
+        StageResult panel(this,false);
+        auto *layout = new QVBoxLayout(&panel);
+        layout->setContentsMargins(20,120,20,22);
+        layout->setSpacing(12);
+        auto *heading = new QLabel(tr("第 %1 关 · 步数用完").arg(stage_.id),&panel);
+        heading->setAlignment(Qt::AlignCenter);
+        heading->setStyleSheet("color:#eafaff;font:bold 26px 'Microsoft YaHei UI';");
+        layout->addWidget(heading);
+        const int gems = qMax(0,stage_.target()-stage_.cleared);
+        const int ice = int(stage_.ice.count());
+        QStringList missing;
+        if (gems) missing << tr("%1 颗宝石").arg(gems);
+        if (ice) missing << tr("%1 块冰").arg(ice);
+        auto *summary = new QLabel(tr("还差 %1").arg(missing.join("、")),&panel);
+        summary->setAlignment(Qt::AlignCenter);
+        summary->setStyleSheet("color:#ffdc99;font:bold 18px 'Microsoft YaHei UI';");
+        layout->addWidget(summary);
+        auto *progress = new MissionPanel(&panel);
+        progress->setProgress(stage_.cleared,stage_.target(),ice,stage_.id+1);
+        layout->addWidget(progress);
+        auto *tip = new QLabel(ice ? tr("试试用星锤敲掉最后的冰层") : tr("试试用彩虹球一次清除同色宝石"),&panel);
+        tip->setAlignment(Qt::AlignCenter);
+        tip->setStyleSheet("color:#bfd7f2;font:15px 'Microsoft YaHei UI';");
+        layout->addWidget(tip);
+        auto *retry = new QPushButton(tr("再试一次"),&panel);
+        retry->setDefault(true);
+        retry->setCursor(Qt::PointingHandCursor);
+        retry->setStyleSheet("QPushButton{background:#79e7ff;color:#10244a;font:bold 18px 'Microsoft YaHei UI';"
+                             "padding:11px;border-radius:14px;} QPushButton:hover{background:#acfbff;}");
+        connect(retry,&QPushButton::clicked,&panel,&QDialog::accept);
+        layout->addWidget(retry);
+        panel.exec();
     } else {
         QSettings save("JewelMatch","Journey");
         bonus_ = QRandomGenerator::global()->bounded(int(NoTool)+2);
