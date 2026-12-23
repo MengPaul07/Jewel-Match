@@ -1,4 +1,5 @@
 #include "game.h"
+#include <QPainterPath>
 #include "announcer.h"
 #include "spaceart.h"
 
@@ -604,7 +605,12 @@ public:
                 if (to[i] || i == orb)
                     continue;
                 p.setPen(QPen(QColor::fromHsv(i * 47 % 360, 130, 255), side * .045));
-                p.drawLine(center(orb), center(orb) + (center(i) - center(orb)) * qMin(1., 2.5 * t));
+                const auto tip = center(orb) + (center(i) - center(orb)) * qMin(1., 2.5 * t);
+                p.drawLine(center(orb), tip);
+                p.setBrush(Qt::white);
+                p.drawEllipse(tip, side*.09, side*.09);
+                p.setPen(QPen(Qt::white, 1.2));
+                p.drawLine(center(orb), tip);
             }
             p.restore();
         }
@@ -665,6 +671,29 @@ public:
             p.setBrush(QColor("#101c38"));
             p.drawRoundedRect(pill, h/2, h/2);
             p.drawText(pill, Qt::AlignCenter, text);
+            if (count >= 5 || round >= 2) {
+                const QString praise = round >= 3 || count >= 9 ? "AMAZING!" :
+                    round == 2 ? "COMBO!" : "BRILLIANT!";
+                QFont face("Arial Black");
+                face.setItalic(true);
+                face.setPixelSize(qMin(46, side));
+                QPainterPath glyph;
+                glyph.addText(0, 0, face, praise);
+                const QRectF box = glyph.boundingRect();
+                const double zoom = qMin(1., bounds.width()*.82/box.width()) *
+                    (1. - .32*std::exp(-7*t)*std::cos(12*t));
+                p.translate(bounds.center().x(), bounds.center().y() +
+                    (anchor.y() > bounds.center().y() ? -1 : 1)*bounds.height()*.23);
+                p.scale(zoom,zoom);
+                p.translate(-box.center());
+                QLinearGradient gold(0,box.top(),0,box.bottom());
+                gold.setColorAt(0, Qt::white);
+                gold.setColorAt(.45, QColor("#ffec78"));
+                gold.setColorAt(1, QColor("#ff8043"));
+                p.strokePath(glyph, QPen(QColor("#392467"),8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+                p.strokePath(glyph, QPen(Qt::white,2));
+                p.fillPath(glyph,gold);
+            }
         }
     }
 };
@@ -1108,7 +1137,8 @@ void Game::playFrames(bool replay)
                                             : tr("%1启动！").arg(QString::fromUtf8(ToolNames[fired])));
     const int stages = board->frames.size() - 1;
     const int tail = board->frames.last().phase == Phase::Rebound ? ReboundMs : StageMs * (stages - 1);
-    const int duration = qMin(SwapMs + tail, 5000);
+    const bool highlight = stages >= 5 || score_ - board->frames.first().score >= 50;
+    const int duration = qMin(SwapMs + tail + (highlight ? 420 : 0), 5000);
     if (replay) ui->assistant->announce(tr("正在回放"));
     const double rate = replay ? ui->speed->currentData().toDouble() : 1.;
     ui->timeline->setDuration(int(duration / rate));
