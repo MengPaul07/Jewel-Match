@@ -33,7 +33,12 @@ private:
     };
 
     struct Stage {
-        int id = 0, used = 0, cleared = 0;
+        int id = 0, used = 0, cleared = 0, tools = 0, combo = 0;
+        int medals() const {
+            if (!won()) return 0;
+            return 1 | (used <= 10 ? 2 : 0) | (tools >= 3 ? 4 : 0)
+                | (combo >= 3 ? 8 : 0) | (!tools ? 16 : 0) | (id == 10 ? 32 : 0);
+        }
         Pins ice;
         int target() const { return 16 + id * 4; }
         bool won() const { return id && ice.none() && cleared >= target(); }

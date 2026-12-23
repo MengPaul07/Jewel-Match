@@ -160,6 +160,7 @@ void Game::useTool(Tool tool, Cell target)
         return;
     const Snapshot before = snapshot();
     --inventory_[tool];
+    if (stage_.id) ++stage_.tools;
     armed_ = NoTool;
     if (tool == Rainbow) {
         board_[target.row][target.col] = Orb;
@@ -210,6 +211,7 @@ void Game::resolve(const Snapshot &before, Marks &marked, bool directHit, Cell f
         if (isVisible()) refreshBoard(pins);
     } while (findMatches(marked));
 
+    if (stage_.id) stage_.combo = qMax(stage_.combo, round);
     // 洗牌属于当前回合。等棋盘稳定可玩后才入栈，失败不会挤掉旧记录。
     if (!hasValidMove() && !shuffleBoard()) {
         restore(before);

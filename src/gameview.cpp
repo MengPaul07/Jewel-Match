@@ -1,8 +1,4 @@
 #include "game.h"
-#include <QPainterPath>
-#include <QSettings>
-#include <QMessageBox>
-#include <QRandomGenerator>
 #include "announcer.h"
 #include "spaceart.h"
 
@@ -16,6 +12,51 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QSettings>
+#include <QDialog>
+#include <QLabel>
+#include <QPushButton>
+#include <QGridLayout>
+
+namespace {
+const QStringList Titles{"初航者", "十步闪耀", "道具达人", "连锁大师", "徒手破冰", "星海领航员"};
+const QStringList Rules{"首次通关", "十步内通过任意一关", "单关使用至少三次道具并通关",
+    "单次操作连消三轮并通关", "不使用道具通关", "通过第十关"};
+
+void showMedals(QWidget *parent)
+{
+    QSettings profile("JewelMatch","Journey");
+    const int mask = profile.value("medals",0).toInt();
+    QDialog wall(parent);
+    wall.setWindowTitle("星海荣誉 · 成就墙");
+    wall.setStyleSheet(R"(
+        QDialog {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0a1737,stop:1 #231849);}
+        QLabel {color:#bdeaff;font:14px "Microsoft YaHei UI";}
+        QPushButton {background:#214574;color:#c6faff;padding:8px;border-radius:10px;}
+    )");
+    auto *grid = new QGridLayout(&wall);
+    grid->setContentsMargins(22,18,22,18);
+    grid->setSpacing(12);
+    auto *banner = new QLabel(QString("✦  星海荣誉     %1 / 6").arg(std::bitset<6>(mask).count()));
+    banner->setStyleSheet("color:#ffe8a6;font:bold 24px 'Microsoft YaHei UI';");
+    grid->addWidget(banner,0,0,1,2);
+    for (int i=0; i<Titles.size(); ++i) {
+        const bool earned = mask & (1<<i);
+        auto *card = new QLabel(QString("<center><span style='font-size:25px'>%1</span><br>"
+            "<span style='font-size:19px;font-weight:700;letter-spacing:2px'>%2</span>"
+            "<br><span style='font-size:13px'>%3</span></center>")
+            .arg(earned ? "✦ ★ ✦" : "☆", Titles[i], Rules[i]));
+        card->setAccessibleName(Titles[i]+(earned ? " 已解锁" : " 未解锁"));
+        card->setStyleSheet(earned ?
+            "background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #513681,stop:1 #1b456a);color:#ffe39a;border:1px solid #eabc67;border-radius:14px;padding:12px;" :
+            "background:#182745;color:#a7bad7;border:1px solid #34476a;border-radius:14px;padding:12px;");
+        grid->addWidget(card,1+i/2,i%2);
+    }
+    auto *close = new QPushButton("返回棋盘");
+    QObject::connect(close,&QPushButton::clicked,&wall,&QDialog::accept);
+    grid->addWidget(close,4,0,1,2);
+    wall.exec();
+}
+}
 #include <QMessageBox>
 #include <QRandomGenerator>
 #include <QPushButton>
@@ -791,6 +832,12 @@ public:
         goal->setStyleSheet("color:#ffde90;font:bold 13px 'Microsoft YaHei UI'");
         mission->addWidget(mode);
         mission->addWidget(goal,1);
+        auto *wall = new QPushButton("★ 成就墙",parent);
+        wall->setStyleSheet("color:#ffdf95;background:#352d5e;border:1px solid #9473ae;border-radius:8px;padding:5px;");
+        QObject::connect(wall,&QPushButton::clicked,parent,[parent]{ showMedals(parent); });
+        mission->addWidget(wall);
+        QObject::connect(timeline,&QVariantAnimation::stateChanged,wall,
+            [wall](QAbstractAnimation::State state){ wall->setEnabled(state==QAbstractAnimation::Stopped); });
         content->addLayout(mission);
         content->addWidget(board, 1);
         auto *belt = new QHBoxLayout;
@@ -1256,11 +1303,18 @@ void Game::finishStage()
         bonus_ = QRandomGenerator::global()->bounded(int(NoTool)+2);
         const QString reward = bonus_ < NoTool ? QString::fromUtf8(ToolNames[bonus_]) + " +1" :
             bonus_ == NoTool ? tr("步数 +3") : tr("撤销 +1");
+        const int previous = save.value("medals",0).toInt();
+        const int unlocked = stage_.medals() & ~previous;
+        save.setValue("medals",previous | unlocked);
+        QStringList names;
+        for (int i=0;i<Titles.size();++i)
+            if (unlocked & (1<<i)) names << Titles[i];
+        const QString notice = names.isEmpty() ? QString() : tr("\n★ 新称号  %1").arg(names.join(" · "));
         const int next = stage_.id%10+1;
         save.setValue("next",next);
         save.setValue("reward",bonus_);
         QMessageBox::information(this,tr("Congratulations!"),tr("第 %1 关通过！共用 %2 步。下一关奖励 %3")
-            .arg(stage_.id).arg(stage_.used).arg(reward));
+            .arg(stage_.id).arg(stage_.used).arg(reward) + notice);
         stage_.id = next;
     }
     newGame();

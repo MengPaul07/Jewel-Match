@@ -322,6 +322,12 @@ struct TurnTest {
             CHECK(!g.stage_.won());
             ++g.stage_.cleared;
             CHECK(g.stage_.won());
+            g.stage_.used = 10;
+            CHECK(g.stage_.medals() == (19 | (id == 10 ? 32 : 0)));
+            g.stage_.used = 11;
+            g.stage_.tools = 3;
+            g.stage_.combo = 3;
+            CHECK(g.stage_.medals() == (13 | (id == 10 ? 32 : 0)));
         }
     }
 
@@ -340,6 +346,9 @@ struct TurnTest {
 };
 
 #include <QRandomGenerator>
+#include <QDialog>
+#include <QPushButton>
+#include <QTimer>
 
 void gameplayBeforeDrop(const Game &g) { TurnTest::checkHoles(g); }
 
@@ -364,5 +373,23 @@ int main(int argc, char **argv)
     else if (std::strcmp(argv[1], "intersection") == 0) TurnTest::scoring(g, false);
     else if (std::strcmp(argv[1], "cascade") == 0) TurnTest::scoring(g, true);
     else if (std::strcmp(argv[1], "journey") == 0) TurnTest::journey(g);
+    else if (std::strcmp(argv[1], "wall") == 0) {
+        bool opened = false;
+        for (auto *btn : g.findChildren<QPushButton*>()) {
+            if (!btn->text().contains("成就墙")) continue;
+            QTimer::singleShot(50, [&] {
+                auto *dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                CHECK(dlg && dlg->windowTitle().contains("成就墙"));
+                int cards = 0;
+                for (auto *w : dlg->findChildren<QWidget*>())
+                    if (w->accessibleName().contains("解锁")) ++cards;
+                CHECK(cards == 6);
+                opened = true;
+                dlg->accept();
+            });
+            btn->click();
+        }
+        CHECK(opened);
+    }
     else return 2;
 }
