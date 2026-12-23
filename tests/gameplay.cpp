@@ -1,5 +1,7 @@
 #include "game.h"
 #include <QApplication>
+#include <QPushButton>
+#include <QTimer>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -302,6 +304,28 @@ struct TurnTest {
         checkSame(g, before, 0);
     }
 
+    static void victory(Game &g)
+    {
+        for (int id : {1,10}) {
+            g.stage_.id = id;
+            g.stage_.used = 8;
+            g.score_ = 1260;
+            bool seen = false;
+            QTimer::singleShot(qEnvironmentVariableIsSet("JEWEL_PREVIEW") ? 950 : 60, [&] {
+                auto *dlg = QApplication::activeModalWidget();
+                CHECK(dlg && dlg->windowTitle() == "挑战成功");
+                auto *button = dlg->findChild<QPushButton*>();
+                CHECK(button && button->text() == (id == 10 ? "重新挑战第一关" : "进入第 2 关"));
+                if (qEnvironmentVariableIsSet("JEWEL_PREVIEW"))
+                    dlg->grab().save(QString("build/victory%1.png").arg(id));
+                seen = true;
+                button->click();
+            });
+            g.showVictory("爆破弹 +1", id==1 ? QStringList{"初航者","十步闪耀"} : QStringList{});
+            CHECK(seen);
+        }
+    }
+
     static void progress(Game &g)
     {
         g.stage_.id = 10;
@@ -377,7 +401,7 @@ struct TurnTest {
 
 #include <QRandomGenerator>
 #include <QDialog>
-#include <QPushButton>
+
 #include <QTimer>
 
 void gameplayBeforeDrop(const Game &g) { TurnTest::checkHoles(g); }
@@ -422,5 +446,6 @@ int main(int argc, char **argv)
         CHECK(opened);
     }
     else if (std::strcmp(argv[1], "progress") == 0) TurnTest::progress(g);
+    else if (std::strcmp(argv[1], "victory") == 0) TurnTest::victory(g);
     else return 2;
 }

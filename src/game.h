@@ -45,6 +45,7 @@ private:
     } stage_;
     int extra_ = 0, rewind_ = 1, bonus_ = -1;
     void finishStage();
+    void showVictory(const QString &reward, const QStringList &titles);
 
     // 游戏状态快照，用于撤销操作。
     struct Snapshot {

@@ -1362,6 +1362,99 @@ void Game::refreshBoard(const Pins &pins)
     board->update();
 }
 
+namespace {
+class Victory final : public QDialog {
+    QPixmap star = SpaceArt::gem(4);
+    qreal phase = 0;
+public:
+    explicit Victory(QWidget *parent) : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint) {
+        setAttribute(Qt::WA_TranslucentBackground);
+        setWindowTitle(tr("挑战成功"));
+        setFixedWidth(374);
+        auto *animation = new QVariantAnimation(this);
+        animation->setDuration(800);
+        animation->setStartValue(0.);
+        animation->setEndValue(1.);
+        connect(animation,&QVariantAnimation::valueChanged,this,[this](const QVariant &v){
+            phase = v.toReal();
+            update();
+        });
+        animation->start();
+    }
+
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+        QLinearGradient night(0,0,0,height());
+        night.setColorAt(0,QColor("#34366f"));
+        night.setColorAt(.55,QColor("#152548"));
+        night.setColorAt(1,QColor("#0c1733"));
+        p.setPen(QPen(QColor("#83cfe8"),1.5));
+        p.setBrush(night);
+        p.drawRoundedRect(rect().adjusted(2,2,-2,-2),26,26);
+        p.translate(width()/2,68);
+        QRadialGradient halo(0,0,68);
+        halo.setColorAt(0,QColor(255,192,63,155));
+        halo.setColorAt(1,Qt::transparent);
+        p.setPen(Qt::NoPen);
+        p.setBrush(halo);
+        p.drawEllipse(QPointF(),68,68);
+        p.save();
+        p.rotate(-12);
+        p.setPen(QPen(QColor(145,217,255,145),1.4));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(),109,23);
+        p.restore();
+        for (int i=0;i<20;++i) {
+            const double a = i*.314159;
+            const double r = .5+.5*phase+(i%3)*.10;
+            p.save();
+            p.translate(124*r*std::cos(a),44*r*std::sin(a));
+            const double size = (i%4==0 ? 6 : 2)+3*std::sin(phase*3.14159);
+            p.setBrush(i%2 ? QColor("#a5efff") : QColor("#ffe097"));
+            p.drawPolygon(QPolygonF{{0,-size},{size*.45,0},{0,size},{-size*.45,0}});
+            p.restore();
+        }
+        const double scale = 1-.65*std::exp(-6*phase)*std::cos(11*phase);
+        p.scale(scale,scale);
+        p.drawPixmap(QRect(-48,-48,96,96),star);
+    }
+};
+}
+
+void Game::showVictory(const QString &reward, const QStringList &titles)
+{
+    Victory panel(this);
+    auto *layout = new QVBoxLayout(&panel);
+    layout->setContentsMargins(24,122,24,24);
+    layout->setSpacing(10);
+    auto label = [&](QString text, int size, QString color) {
+        auto *line = new QLabel(text,&panel);
+        line->setAlignment(Qt::AlignCenter);
+        line->setStyleSheet(QString("color:%1;font:bold %2px 'Microsoft YaHei UI';").arg(color).arg(size));
+        layout->addWidget(line);
+    };
+    label(stage_.id == 10 ? tr("十关全通！") : tr("第 %1 关挑战成功").arg(stage_.id),28,"#ffe5a3");
+    label(tr("用了 %1 步     ·     得分 %2").arg(stage_.used).arg(score_),17,"#c1defa");
+    layout->addSpacing(5);
+    label(tr("下一关奖励"),14,"#8daed8");
+    label(reward,23,"#79f6e4");
+    if (!titles.isEmpty()) {
+        label(tr("新称号"),14,"#8daed8");
+        for (int i=0; i<titles.size(); i+=2)
+            label(titles.mid(i,2).join("   ·   "),17,"#ffda88");
+    }
+    layout->addSpacing(8);
+    auto *next = new QPushButton(stage_.id == 10 ? tr("重新挑战第一关") : tr("进入第 %1 关").arg(stage_.id+1),&panel);
+    next->setDefault(true);
+    next->setCursor(Qt::PointingHandCursor);
+    next->setStyleSheet("QPushButton{background:#79e7ff;color:#10244a;font:bold 18px 'Microsoft YaHei UI';"
+                        "padding:11px;border-radius:14px;} QPushButton:hover{background:#acfbff;}");
+    connect(next,&QPushButton::clicked,&panel,&QDialog::accept);
+    layout->addWidget(next);
+    panel.exec();
+}
+
 void Game::finishStage()
 {
     if (!stage_.won()) {
@@ -1378,12 +1471,11 @@ void Game::finishStage()
         QStringList names;
         for (int i=0;i<Titles.size();++i)
             if (unlocked & (1<<i)) names << Titles[i];
-        const QString notice = names.isEmpty() ? QString() : tr("\n★ 新称号  %1").arg(names.join(" · "));
+
         const int next = stage_.id%10+1;
         save.setValue("next",next);
         save.setValue("reward",bonus_);
-        QMessageBox::information(this,tr("Congratulations!"),tr("第 %1 关通过！共用 %2 步。下一关奖励 %3")
-            .arg(stage_.id).arg(stage_.used).arg(reward) + notice);
+        showVictory(reward, names);
         stage_.id = next;
     }
     newGame();
