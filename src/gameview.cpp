@@ -758,6 +758,66 @@ public:
 };
 
 // 布局与窗口同寿命，提示标记和播放进度均属于视图，不写入撤销快照。
+class MissionPanel final : public QWidget {
+    int gems = 0, target = 1, broken = 0, total = 1;
+
+public:
+    explicit MissionPanel(QWidget *parent) : QWidget(parent) {
+        setObjectName("missionProgress");
+        setFixedHeight(78);
+    }
+
+    void setProgress(int cleared, int required, int remaining, int iceCount) {
+        gems = cleared;
+        target = required;
+        total = iceCount;
+        broken = total - remaining;
+        setAccessibleName(tr("消除宝石 %1/%2，击碎冰层 %3/%4")
+            .arg(gems).arg(target).arg(broken).arg(total));
+        update();
+    }
+
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        QLinearGradient sky(0,0,width(),height());
+        sky.setColorAt(0,QColor("#102b4b"));
+        sky.setColorAt(1,QColor("#231e4c"));
+        p.setPen(QColor("#416493"));
+        p.setBrush(sky);
+        p.drawRoundedRect(rect().adjusted(1,1,-1,-1),13,13);
+        auto row = [&](int y, const QString &name, int value, int limit, QColor tint) {
+            const int percent = qMin(value,limit)*100/limit;
+            const bool done = value >= limit;
+            if (done) tint = QColor("#79ffbc");
+            QFont face("Microsoft YaHei UI");
+            face.setBold(true);
+            face.setPixelSize(width()<420 ? 16 : 18);
+            p.setFont(face);
+            p.setPen(tint);
+            p.drawText(QRect(13,y-17,82,34),Qt::AlignVCenter,name);
+            p.setPen(Qt::white);
+            p.drawText(QRect(93,y-17,76,34),Qt::AlignCenter,
+                QString("%1 / %2").arg(value).arg(limit));
+            p.setPen(tint);
+            p.drawText(QRect(width()-83,y-17,70,34),Qt::AlignRight|Qt::AlignVCenter,
+                done ? tr("已达成") : QString("%1%").arg(percent));
+            const QRectF track(180,y-5,width()-269,10);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor("#09162e"));
+            p.drawRoundedRect(track,5,5);
+            if (!percent) return;
+            QLinearGradient glow(track.topLeft(),track.topRight());
+            glow.setColorAt(0,tint.darker(165));
+            glow.setColorAt(1,tint.lighter(120));
+            p.setBrush(glow);
+            p.drawRoundedRect(QRectF(track.x(),track.y(),track.width()*percent/100.,10),5,5);
+        };
+        row(21,tr("消除宝石"),gems,target,QColor("#ffda80"));
+        row(57,tr("击碎冰层"),broken,total,QColor("#74ebff"));
+    }
+};
+
 class GameView final : public QVBoxLayout {
 public:
     QLabel *status;
@@ -768,6 +828,7 @@ public:
     QPushButton *hint;
     QPushButton *restart, *mode;
     QLabel *goal;
+    MissionPanel *progress;
     ToolButton *tools[Game::NoTool];
     QVariantAnimation *timeline;
 
@@ -793,7 +854,7 @@ public:
             QLabel#title { font-size: 25px; font-weight: 700; letter-spacing: 1px; }
             QLabel#caption { color: #74edff; font: bold 11px "Segoe UI"; letter-spacing: 4px; }
             QLabel#score { color: #affbff; font: bold 34px "Bahnschrift"; }
-            QLabel#scoreTitle { color: #bdcff4; font-size: 12px; letter-spacing: 2px; }
+            QLabel#scoreTitle { color: #bdcff4; font-size: 15px; letter-spacing: 2px; }
             QLabel#status { color: #d1e3ff; font-size: 14px; font-weight: 600; }
             QPushButton[command="true"] { font: bold 15px "Microsoft YaHei UI"; }
         )");
@@ -827,18 +888,20 @@ public:
         content->addLayout(head);
         auto *mission = new QHBoxLayout;
         mode = new QPushButton(parent);
-        mode->setStyleSheet("QPushButton{background:#244273;color:#98faff;border:1px solid #529ad1;border-radius:8px;padding:5px;font-weight:bold}");
+        mode->setStyleSheet("QPushButton{background:#244273;color:#98faff;border:1px solid #529ad1;border-radius:8px;padding:5px;font:bold 16px 'Microsoft YaHei UI'}");
         goal = new QLabel(parent);
-        goal->setStyleSheet("color:#ffde90;font:bold 13px 'Microsoft YaHei UI'");
+        goal->setAlignment(Qt::AlignCenter);
         mission->addWidget(mode);
         mission->addWidget(goal,1);
         auto *wall = new QPushButton("★ 成就墙",parent);
-        wall->setStyleSheet("color:#ffdf95;background:#352d5e;border:1px solid #9473ae;border-radius:8px;padding:5px;");
+        wall->setStyleSheet("color:#ffdf95;background:#352d5e;border:1px solid #9473ae;border-radius:8px;padding:5px;font:bold 16px 'Microsoft YaHei UI';");
         QObject::connect(wall,&QPushButton::clicked,parent,[parent]{ showMedals(parent); });
         mission->addWidget(wall);
         QObject::connect(timeline,&QVariantAnimation::stateChanged,wall,
             [wall](QAbstractAnimation::State state){ wall->setEnabled(state==QAbstractAnimation::Stopped); });
         content->addLayout(mission);
+        progress = new MissionPanel(sky);
+        content->addWidget(progress);
         content->addWidget(board, 1);
         auto *belt = new QHBoxLayout;
         belt->setContentsMargins(3, 0, 3, 0);
@@ -868,11 +931,11 @@ public:
             commands->addWidget(btn, 1);
         }
         content->addLayout(commands);
-        const int side = qBound(24, (parent->screen()->availableGeometry().height() - 355) / rows, 66);
+        const int side = qBound(24, (parent->screen()->availableGeometry().height() - 400) / rows, 66);
         undo->ensurePolished();
         const int commandWidth = undo->fontMetrics().horizontalAdvance(tr("撤销 (32)")) + 32;
         parent->setMinimumWidth(qMax(384, 3 * commandWidth + 58));
-        parent->resize(cols * side + 56, rows * side + 303);
+        parent->resize(cols * side + 56, rows * side + 348);
     }
 
     void showHint(int moves, int a, int b, bool five = false)
@@ -1254,9 +1317,15 @@ void Game::refreshBoard(const Pins &pins)
     board->ice = stage_.ice;
     ui->mode->setEnabled(ready);
     ui->mode->setText(stage_.id ? tr("返回自由") : tr("进入闯关"));
-    ui->goal->setText(stage_.id ? tr("第%1关  剩%2步  消除%3/%4  冰%5  撤%6")
-        .arg(stage_.id).arg(16+extra_-stage_.used).arg(stage_.cleared).arg(stage_.target())
-        .arg(stage_.ice.count()).arg(rewind_) : tr("自由模式 · 闯关需清除全部冰层"));
+    const int left = 16 + extra_ - stage_.used;
+    ui->goal->setStyleSheet("font:bold 18px 'Microsoft YaHei UI';color:#f6fbff;");
+    ui->goal->setText(stage_.id
+        ? tr("第 %1 关　<span style='color:%2'>剩余 %3 步</span>")
+            .arg(stage_.id).arg(left <= 3 ? "#ff9582" : "#ffe497").arg(left)
+        : tr("自由模式"));
+    ui->progress->setVisible(stage_.id != 0);
+    if (stage_.id)
+        ui->progress->setProgress(stage_.cleared,stage_.target(),int(stage_.ice.count()),stage_.id+1);
     board->targeting = armed_;
     board->highlighted.clear();
     for (auto *button : ui->tools)
@@ -1272,7 +1341,7 @@ void Game::refreshBoard(const Pins &pins)
     ui->hint->setEnabled(ready);
     ui->restart->setEnabled(ready || state_ == State::GameOver);
     scoreLabel_->setText(QString::number(score_));
-    undoButton_->setText(tr("撤销 (%1)").arg(undoStack_.size()));
+    undoButton_->setText(stage_.id ? tr("撤销 %1 次").arg(rewind_) : tr("撤销 (%1)").arg(undoStack_.size()));
     undoButton_->setEnabled(ready && (!stage_.id || rewind_) && !undoStack_.empty());
     if (armed_ != NoTool)
         ui->assistant->announce(QString::fromUtf8(ToolHelp[armed_]) + tr(" · Esc 取消"), Announcer::Hint);

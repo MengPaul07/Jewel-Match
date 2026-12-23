@@ -6,9 +6,9 @@ int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("JewelMatch"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.5.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.5.1"));
     Game window;
-    window.setWindowTitle(QStringLiteral("Jewel Match v1.5.0 · 星海荣誉版"));
+    window.setWindowTitle(QStringLiteral("Jewel Match v1.5.1 · 星海荣誉版"));
     window.show();
     if (app.arguments().contains(QStringLiteral("--smoke-test")))
         QTimer::singleShot(0, &app, &QCoreApplication::quit);

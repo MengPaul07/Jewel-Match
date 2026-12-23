@@ -302,6 +302,36 @@ struct TurnTest {
         checkSame(g, before, 0);
     }
 
+    static void progress(Game &g)
+    {
+        g.stage_.id = 10;
+        g.newGame();
+        auto *panel = g.findChild<QWidget*>("missionProgress");
+        CHECK(panel && !panel->isHidden());
+        CHECK(panel->accessibleName().contains("0/11"));
+        auto before = g.snapshot();
+        g.stage_.cleared = 38;
+        g.stage_.used = 13;
+        for (int i=0;i<64 && g.stage_.ice.count()>3;++i) g.stage_.ice.reset(i);
+        g.refreshBoard();
+        CHECK(panel->accessibleName().contains("38/56"));
+        CHECK(panel->accessibleName().contains("8/11"));
+        if (qEnvironmentVariableIsSet("JEWEL_PREVIEW")) {
+            g.show();
+            for (int w : {384,584}) {
+                g.resize(w,w+310);
+                QApplication::processEvents();
+                g.grab().save(QString("build/mission%1.png").arg(w));
+            }
+            g.hide();
+        }
+        g.restore(before);
+        CHECK(panel->accessibleName().contains("0/56"));
+        g.stage_.id = 0;
+        g.newGame();
+        CHECK(panel->isHidden());
+    }
+
     static void journey(Game &g)
     {
         for (int id = 1; id <= 10; ++id) {
@@ -391,5 +421,6 @@ int main(int argc, char **argv)
         }
         CHECK(opened);
     }
+    else if (std::strcmp(argv[1], "progress") == 0) TurnTest::progress(g);
     else return 2;
 }
