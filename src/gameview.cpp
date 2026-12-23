@@ -1,5 +1,8 @@
 #include "game.h"
 #include <QPainterPath>
+#include <QSettings>
+#include <QMessageBox>
+#include <QRandomGenerator>
 #include "announcer.h"
 #include "spaceart.h"
 
@@ -12,6 +15,9 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QSettings>
+#include <QMessageBox>
+#include <QRandomGenerator>
 #include <QPushButton>
 #include <QScreen>
 #include <QShortcut>
@@ -269,6 +275,7 @@ public:
     const int rows, cols;
     QLabel *const status;
     QVector<Tile *> tiles;
+    Game::Pins ice;
     QPixmap art[Game::Orb + 1];
     QPixmap grid;
     Gems current;
@@ -522,6 +529,17 @@ public:
         if (step == 0) {
             for (int i = 0; i < current.size(); ++i)
                 draw(current[i], center(i));
+            p.save();
+            for (int i = 0; i < current.size(); ++i) {
+                if (!ice[i]) continue;
+                auto cell = QRectF(tiles[i]->geometry()).adjusted(2,2,-2,-2);
+                p.setPen(QPen(QColor("#adfaff"), 2));
+                p.setBrush(QColor(99,226,255,94));
+                p.drawRoundedRect(cell, 6,6);
+                p.drawLine(cell.topLeft()+QPointF(4,side*.36),cell.topLeft()+QPointF(side*.36,4));
+                p.drawText(cell.adjusted(1,0,-2,0),Qt::AlignRight|Qt::AlignBottom,"❄");
+            }
+            p.restore();
             // 淡青底色标记预测会消除的格子，金色虚线保留给交换点。
             p.setPen(QPen(QColor("#69f2db"), 2));
             p.setBrush(QColor(78, 241, 218, 48));
@@ -707,7 +725,8 @@ public:
     QPushButton *replay;
     QComboBox *speed;
     QPushButton *hint;
-    QPushButton *restart;
+    QPushButton *restart, *mode;
+    QLabel *goal;
     ToolButton *tools[Game::NoTool];
     QVariantAnimation *timeline;
 
@@ -765,6 +784,14 @@ public:
         points->addWidget(score);
         head->addLayout(points);
         content->addLayout(head);
+        auto *mission = new QHBoxLayout;
+        mode = new QPushButton(parent);
+        mode->setStyleSheet("QPushButton{background:#244273;color:#98faff;border:1px solid #529ad1;border-radius:8px;padding:5px;font-weight:bold}");
+        goal = new QLabel(parent);
+        goal->setStyleSheet("color:#ffde90;font:bold 13px 'Microsoft YaHei UI'");
+        mission->addWidget(mode);
+        mission->addWidget(goal,1);
+        content->addLayout(mission);
         content->addWidget(board, 1);
         auto *belt = new QHBoxLayout;
         belt->setContentsMargins(3, 0, 3, 0);
@@ -841,6 +868,13 @@ Game::Game(int rows, int cols, QWidget *parent)
     undoButton_ = new SpaceArt::Command(this);
     auto *ui = new GameView(this, rows_, cols_, scoreLabel_, undoButton_);
     auto *board = ui->board;
+    connect(ui->mode, &QPushButton::clicked, this, [this] {
+        if (state_ != State::Ready) return;
+        QSettings save("JewelMatch","Journey");
+        stage_.id = stage_.id ? 0 : qBound(1,save.value("next",1).toInt(),10);
+        bonus_ = qBound(-1,save.value("reward",-1).toInt(),int(NoTool)+1);
+        newGame();
+    });
     board->targets = [this](int index) {
         Marks mask{};
         QVector<int> result;
@@ -1018,6 +1052,10 @@ Game::Game(int rows, int cols, QWidget *parent)
             ui->assistant->announce(tr("回放结束 · 本回合 +%1 分").arg(gain), Announcer::Happy);
             return;
         }
+        if (stage_.id && (stage_.won() || stage_.used >= 16 + extra_)) {
+            finishStage();
+            return;
+        }
         if (board->fired == Rainbow) {
             ui->assistant->announce(tr("彩虹球就位！交换可消除全盘同色宝石"), Announcer::Happy);
             return;
@@ -1124,6 +1162,7 @@ void Game::playFrames(bool replay)
     auto *board = ui->board;
     board->replaying = replay;
     state_ = State::Swapping;
+    ui->mode->setEnabled(false);
     ui->replay->setEnabled(false);
     ui->speed->setEnabled(false);
     board->setEnabled(false);
@@ -1165,6 +1204,12 @@ void Game::refreshBoard(const Pins &pins)
     const bool ready = state_ == State::Ready;
     board->cancelDrag();
     board->resetPreview();
+    board->ice = stage_.ice;
+    ui->mode->setEnabled(ready);
+    ui->mode->setText(stage_.id ? tr("返回自由") : tr("进入闯关"));
+    ui->goal->setText(stage_.id ? tr("第%1关  剩%2步  消除%3/%4  冰%5  撤%6")
+        .arg(stage_.id).arg(16+extra_-stage_.used).arg(stage_.cleared).arg(stage_.target())
+        .arg(stage_.ice.count()).arg(rewind_) : tr("自由模式 · 闯关需清除全部冰层"));
     board->targeting = armed_;
     board->highlighted.clear();
     for (auto *button : ui->tools)
@@ -1181,7 +1226,7 @@ void Game::refreshBoard(const Pins &pins)
     ui->restart->setEnabled(ready || state_ == State::GameOver);
     scoreLabel_->setText(QString::number(score_));
     undoButton_->setText(tr("撤销 (%1)").arg(undoStack_.size()));
-    undoButton_->setEnabled(ready && !undoStack_.empty());
+    undoButton_->setEnabled(ready && (!stage_.id || rewind_) && !undoStack_.empty());
     if (armed_ != NoTool)
         ui->assistant->announce(QString::fromUtf8(ToolHelp[armed_]) + tr(" · Esc 取消"), Announcer::Hint);
     else if (selected_.row >= 0 && board_[selected_.row][selected_.col] == Orb)
@@ -1199,4 +1244,24 @@ void Game::refreshBoard(const Pins &pins)
             tile->setAccessibleName(tr("第 %1 行第 %2 列，%3").arg(r + 1).arg(c + 1).arg(name));
         }
     board->update();
+}
+
+void Game::finishStage()
+{
+    if (!stage_.won()) {
+        QMessageBox::information(this,tr("步数用完"),tr("还差 %1 颗宝石、%2 块冰。再试一次！")
+            .arg(qMax(0,stage_.target()-stage_.cleared)).arg(stage_.ice.count()));
+    } else {
+        QSettings save("JewelMatch","Journey");
+        bonus_ = QRandomGenerator::global()->bounded(int(NoTool)+2);
+        const QString reward = bonus_ < NoTool ? QString::fromUtf8(ToolNames[bonus_]) + " +1" :
+            bonus_ == NoTool ? tr("步数 +3") : tr("撤销 +1");
+        const int next = stage_.id%10+1;
+        save.setValue("next",next);
+        save.setValue("reward",bonus_);
+        QMessageBox::information(this,tr("Congratulations!"),tr("第 %1 关通过！共用 %2 步。下一关奖励 %3")
+            .arg(stage_.id).arg(stage_.used).arg(reward));
+        stage_.id = next;
+    }
+    newGame();
 }

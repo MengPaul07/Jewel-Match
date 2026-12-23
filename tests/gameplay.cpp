@@ -302,6 +302,29 @@ struct TurnTest {
         checkSame(g, before, 0);
     }
 
+    static void journey(Game &g)
+    {
+        for (int id = 1; id <= 10; ++id) {
+            g.stage_.id = id;
+            g.bonus_ = Game::NoTool;
+            g.newGame();
+            CHECK(g.stage_.ice.count() == size_t(id + 1));
+            CHECK(g.extra_ == 3 && !g.stage_.won());
+            g.stage_.cleared = g.stage_.target()-1;
+            auto ice = g.stage_.ice;
+            int i = id*7 % 64;
+            g.useTool(Game::Hammer,{i/8,i%8});
+            CHECK(g.stage_.used == 1 && !g.stage_.ice[i]);
+            CHECK(g.stage_.cleared >= g.stage_.target());
+            g.undo();
+            CHECK(g.stage_.ice == ice && g.stage_.used == 0 && !g.rewind_);
+            g.stage_.ice.reset();
+            CHECK(!g.stage_.won());
+            ++g.stage_.cleared;
+            CHECK(g.stage_.won());
+        }
+    }
+
     static void restart(Game &g)
     {
         prepare(g);
@@ -340,5 +363,6 @@ int main(int argc, char **argv)
     else if (std::strcmp(argv[1], "lines") == 0) TurnTest::lines(g);
     else if (std::strcmp(argv[1], "intersection") == 0) TurnTest::scoring(g, false);
     else if (std::strcmp(argv[1], "cascade") == 0) TurnTest::scoring(g, true);
+    else if (std::strcmp(argv[1], "journey") == 0) TurnTest::journey(g);
     else return 2;
 }

@@ -6,8 +6,21 @@ void Game::newGame()
     if (state_ == State::Swapping || state_ == State::Resolving)
         return;
 
+    stage_ = Stage{stage_.id};
+    extra_ = 0;
+    rewind_ = 1;
+    if (stage_.id) {
+        // 交错分布，冰层固定在格子上，消除该格的宝石才能破冰。
+        for (int i = 0; i < stage_.id + 1; ++i)
+            stage_.ice.set((stage_.id * 7 + i * 19) % (rows_ * cols_));
+    }
     score_ = 0;
     inventory_ = StarterKit;
+    if (stage_.id && bonus_ >= 0) {
+        if (bonus_ < NoTool) ++inventory_[bonus_];
+        else if (bonus_ == NoTool) extra_ = 3;
+        else ++rewind_;
+    }
     armed_ = NoTool;
     selected_ = {-1, -1};
     undoStack_.clear();
@@ -25,6 +38,7 @@ Game::Snapshot Game::snapshot() const
 {
     Snapshot saved{};
     saved.score = score_;
+    saved.stage = stage_;
     saved.inventory = inventory_;
     for (int r = 0; r < rows_; ++r)
         for (int c = 0; c < cols_; ++c)
@@ -150,6 +164,7 @@ void Game::useTool(Tool tool, Cell target)
     if (tool == Rainbow) {
         board_[target.row][target.col] = Orb;
         selected_ = {-1, -1};
+        if (stage_.id) ++stage_.used;
         undoStack_.pushRecent(before);
         return;
     }
@@ -173,7 +188,12 @@ void Game::resolve(const Snapshot &before, Marks &marked, bool directHit, Cell f
             else
                 countFives(&pins);
         }
+        if (stage_.id) {
+            for (int i = 0; i < rows_ * cols_; ++i)
+                if (marked[i / cols_][i % cols_]) stage_.ice.reset(i);
+        }
         const int count = removeMatches(marked);
+        if (stage_.id) stage_.cleared += count;
         if (count < (directHit ? 1 : 3) || count > rows_ * cols_) {
             restore(before);
             return;
@@ -195,6 +215,7 @@ void Game::resolve(const Snapshot &before, Marks &marked, bool directHit, Cell f
         restore(before);
         return;
     }
+    if (stage_.id) ++stage_.used;
     undoStack_.pushRecent(before);
     selected_ = {-1, -1};
     state_ = State::Ready;
@@ -204,8 +225,10 @@ void Game::resolve(const Snapshot &before, Marks &marked, bool directHit, Cell f
 void Game::undo()
 {
     Snapshot snapshot{};
-    if (state_ == State::Ready && undoStack_.pop(snapshot))
+    if (state_ == State::Ready && (!stage_.id || rewind_) && undoStack_.pop(snapshot)) {
+        if (stage_.id) --rewind_;
         restore(snapshot);
+    }
 }
 
 // 逐格复原，同时解除结算锁。
@@ -216,6 +239,7 @@ void Game::restore(const Snapshot &snapshot)
         for (int col = 0; col < cols_; ++col)
             board_[row][col] = snapshot.board[row][col];
     score_ = snapshot.score;
+    stage_ = snapshot.stage;
     inventory_ = snapshot.inventory;
     armed_ = NoTool;
     selected_ = {-1, -1};

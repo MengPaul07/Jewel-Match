@@ -32,11 +32,21 @@ private:
         int col;
     };
 
+    struct Stage {
+        int id = 0, used = 0, cleared = 0;
+        Pins ice;
+        int target() const { return 16 + id * 4; }
+        bool won() const { return id && ice.none() && cleared >= target(); }
+    } stage_;
+    int extra_ = 0, rewind_ = 1, bonus_ = -1;
+    void finishStage();
+
     // 游戏状态快照，用于撤销操作。
     struct Snapshot {
         int board[MaxSize][MaxSize];
         qint64 score;
         Inventory inventory;
+        Stage stage;
     };
 
     // 游戏状态机
