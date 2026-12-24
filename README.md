@@ -1,4 +1,6 @@
-# 宝石消消乐 v1.5.5 · 星海流光版
+# 宝石消消乐 v1.5.6 · 星海流光版
+
+**v1.5.6 · 星海流光**  顺序表管理提示与回放，位集合记录冰层和五连落点，库存随快照按值保存。新增容器边界与深拷贝测试。
 
 **v1.5.5 · 星海流光**  修复通关或步数用完后透明结算窗口阻塞棋盘的问题。新增实机动画结束、确认结算、连续过关和第十关回到第一关的回归测试。
 
@@ -16,7 +18,7 @@
 
 **v1.3.0 · 星芒**  彩虹球清色增加流光轨迹，五消和连消触发渐变描边艺术字，精彩回合延长展示时间。
 
-[下载 Windows x64](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.5.5) · [版本记录](CHANGELOG.md) · [项目设计](docs/design.md) · [项目管理](docs/team.md) · [测试报告](docs/testing.md)
+[下载 Windows x64](https://github.com/MengPaul07/Jewel-Match/releases/tag/v1.5.6) · [版本记录](CHANGELOG.md) · [项目设计](docs/design.md) · [项目管理](docs/team.md) · [测试报告](docs/testing.md)
 
 在 v1.2.0 的科幻界面与小星文字播报基础上，加入四种限量道具和棋盘彩虹球。五连得到的球直接出现在棋盘上，道具栏的彩虹球则可以改变任意一颗普通宝石。
 

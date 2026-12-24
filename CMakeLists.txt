@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(JewelMatch VERSION 1.5.5 LANGUAGES CXX)
+project(JewelMatch VERSION 1.5.6 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -16,6 +16,8 @@ qt_add_executable(JewelMatch WIN32
     ${JEWEL_VIEW}
     src/board.cpp
     src/game.h
+    src/seqlist.h
+    src/bitset.h
     src/queue.h
     src/stack.h
 )
@@ -28,6 +30,9 @@ install(SCRIPT ${deploy_script})
 option(JEWEL_TURN_TESTS "Build isolated turn tests" OFF)
 if(JEWEL_TURN_TESTS)
     enable_testing()
+    add_executable(StructureTest tests/structures.cpp)
+    target_include_directories(StructureTest PRIVATE src)
+    add_test(NAME structure_containers COMMAND StructureTest)
     add_executable(GameplayTest tests/gameplay.cpp src/game.cpp ${JEWEL_VIEW} src/board.cpp)
     target_include_directories(GameplayTest PRIVATE src)
     target_link_libraries(GameplayTest PRIVATE JewelAnnouncer)

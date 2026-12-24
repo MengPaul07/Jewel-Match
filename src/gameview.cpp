@@ -1,4 +1,5 @@
 #include "game.h"
+#include "seqlist.h"
 #include "announcer.h"
 #include "spaceart.h"
 
@@ -99,7 +100,7 @@ void showMedals(QWidget *parent)
     auto *grid = new QGridLayout(&wall);
     grid->setContentsMargins(22,18,22,18);
     grid->setSpacing(12);
-    auto *banner = new QLabel(QString("✦  星海荣誉     %1 / 6").arg(std::bitset<6>(mask).count()));
+    auto *banner = new QLabel(QString("✦  星海荣誉     %1 / 6").arg(BitSet<6>(mask).count()));
     banner->setStyleSheet("color:#ffe8a6;font:bold 24px 'Microsoft YaHei UI';");
     grid->addWidget(banner,0,0,1,2);
     for (int i=0; i<Titles.size(); ++i) {
@@ -240,7 +241,7 @@ public:
     }
 };
 
-using Gems = QVector<int>;
+using Gems = SeqList<int>;
 enum class Phase { Start, Swap, Power, Convert, Rebound, Clear, Fall, Shuffle };
 const char *const ToolNames[] = { "星锤", "爆破弹", "十字炮", "彩虹球" };
 const char *const ToolHelp[] = { "点选单颗宝石清除", "点选中心，清除 3×3 格",
@@ -377,13 +378,13 @@ public:
 
     const int rows, cols;
     QLabel *const status;
-    QVector<Tile *> tiles;
+    SeqList<Tile *> tiles;
     Game::Pins ice;
     QPixmap art[Game::Orb + 1];
     QPixmap grid;
     Gems current;
-    QVector<Frame> frames, saved;
-    QVector<int> hits;
+    SeqList<Frame> frames, saved;
+    SeqList<int> hits;
     int savedFirst = -1, savedSecond = -1;
     bool replaying = false;
     Game::Tool savedTool = Game::NoTool;
@@ -393,8 +394,8 @@ public:
     bool recording = false;
     std::function<void(int, int, qreal)> drop;
     Game::Tool targeting = Game::NoTool;
-    std::function<QVector<int>(int)> targets;
-    QVector<int> highlighted;
+    std::function<SeqList<int>(int)> targets;
+    SeqList<int> highlighted;
     int earned = 0;
     Game::Tool fired = Game::NoTool;
 
@@ -1035,7 +1036,7 @@ Game::Game(int rows, int cols, QWidget *parent)
     });
     board->targets = [this](int index) {
         Marks mask{};
-        QVector<int> result;
+        SeqList<int> result;
         if (markTool(armed_, { index / cols_, index % cols_ }, mask))
             for (int r = 0; r < rows_; ++r)
                 for (int c = 0; c < cols_; ++c)
@@ -1120,7 +1121,7 @@ Game::Game(int rows, int cols, QWidget *parent)
             }
             qSwap(a, b);
             ++moves;
-            QVector<int> hits;
+            SeqList<int> hits;
             for (int i = 0; i < rows_; ++i)
                 for (int j = 0; j < cols_; ++j)
                     if (marked[i][j]) hits.append(i * cols_ + j);
@@ -1343,7 +1344,7 @@ void Game::playFrames(bool replay)
                                             : tr("%1启动！").arg(QString::fromUtf8(ToolNames[fired])));
     const int stages = board->frames.size() - 1;
     // 只延长出现艺术字的消除帧，交换和下落保持原速。
-    QVector<int> ends{0, SwapMs};
+    SeqList<int> ends{0, SwapMs};
     for (int i=2; i<=stages; ++i) {
         const auto &frame = board->frames[i];
         const bool praise = frame.phase == Phase::Clear &&

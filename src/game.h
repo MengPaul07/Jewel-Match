@@ -1,8 +1,7 @@
 /* 类和状态机定义 */
 #pragma once
 #include <QWidget>
-#include <array>
-#include <bitset>
+#include "bitset.h"
 #include "stack.h"
 #include "queue.h"
 
@@ -17,10 +16,19 @@ public:
     static constexpr int MaxStackCapacity = 32;
     static constexpr int MaxQueueCapacity = MaxSize * MaxSize;
     enum Tool { Hammer, Bomb, Cross, Rainbow, NoTool };
-    using Inventory = std::array<int, NoTool>;
+    struct Inventory {
+        int stock[NoTool];
+        int &operator[](int i) { return stock[i]; }
+        int operator[](int i) const { return stock[i]; }
+        bool operator==(const Inventory &other) const {
+            for (int i=0; i<NoTool; ++i)
+                if (stock[i] != other.stock[i]) return false;
+            return true;
+        }
+    };
     static constexpr Inventory StarterKit{3, 2, 1, 1};
     static constexpr int Orb = 6;
-    using Pins = std::bitset<MaxQueueCapacity>;
+    using Pins = BitSet<MaxQueueCapacity>;
 
     explicit Game(QWidget *parent = nullptr);
     Game(int rows, int cols, QWidget *parent = nullptr);

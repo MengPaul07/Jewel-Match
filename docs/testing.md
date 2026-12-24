@@ -1,4 +1,11 @@
-# v1.2.1 集成测试与验收报告
+# v1.5.6 集成测试与验收报告
+
+## v1.5.6 容器与游戏回归
+
+Windows x64 Release 实测 25/25 通过，耗时 9.19 秒。启用 JEWEL_TURN_TESTS 后运行 ctest。structure_containers 覆盖 256 到 512 扩容、表内元素追加、头尾及中间插删、嵌套帧深拷贝、移动与越界、位集合跨字边界。游戏用例另检查库存还原、回放、破冰和连续过关。
+
+## 早期版本验收记录
+
 
 [源代码](https://github.com/MengPaul07/Jewel-Match/tree/v1.2.1) · [固定盘设计](gameplay-tests.md) · [早期回合测试](turn-tests.md) · [历史版本](../CHANGELOG.md)
 
